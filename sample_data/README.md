@@ -1,0 +1,15 @@
+# Sample Data
+
+Synthetic documents for demos, manual testing, and evaluating extraction accuracy.
+
+| Folder | Contents |
+|--------|----------|
+| `invoices/pdf/` | Synthetic invoice PDFs, both text-based and scanned |
+| `invoices/images/` | Synthetic invoice images (JPG, PNG, TIFF) for OCR |
+| `spreadsheets/` | XLSX, XLS, and CSV files, including counterparts of the PDFs for comparison |
+| `expected/` | Hand-verified expected extraction results (JSON) for each sample |
+
+**Rules**
+- **Synthetic data only.** Never commit real invoices, customer data, or personal information.
+- Name files so the PDF and its comparison counterpart are easy to pair, for example `inv-001.pdf` with `inv-001.xlsx`, and `inv-001.json` in `expected/`.
+- Keep files small (< 2 MB) so the repository stays light.

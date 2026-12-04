@@ -1,0 +1,44 @@
+# Local development infrastructure only (PostgreSQL + pgvector, Redis).
+# The backend, worker and frontend run on the host during early development;
+# application containers will be added once those services are implemented.
+#
+# Usage:  docker compose up -d
+#
+# Reads POSTGRES_* values from the project-root .env file.
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: doc-intel-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-doc_intel}
+      POSTGRES_USER: ${POSTGRES_USER:-doc_intel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-doc_intel} -d ${POSTGRES_DB:-doc_intel}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: doc-intel-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:
+  redis_data:
