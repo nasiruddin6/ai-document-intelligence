@@ -1,6 +1,6 @@
 # Database Schema (Proposed)
 
-> **Status:** Proposal (v0.1). Database integration is in place (SQLAlchemy 2, Alembic). The baseline migration `482723fcc0a1` only enables `pg_trgm`; the tables below are created in later migrations. `vector` (pgvector) is enabled in the semantic-search migration.
+> **Status:** Original design proposal (v0.1). **The implemented schema is documented in [schema.md](schema.md)**; where the two differ, schema.md is authoritative. This file still describes the planned `comparisons`, `comparison_differences` and `document_chunks` (pgvector) tables, which will be added in later phases.
 
 **Engine:** PostgreSQL 16 with the `pgvector` extension.
 **Conventions:**

@@ -16,6 +16,7 @@ from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.core.config import BACKEND_DIR, Settings
 from app.db.session import Database
@@ -96,3 +97,25 @@ def scratch_table(database: Database) -> Iterator[str]:
 def count_rows(database: Database, table: str) -> int:
     with database.engine.connect() as connection:
         return int(connection.execute(text(f"SELECT count(*) FROM {table}")).scalar_one())  # noqa: S608
+
+
+@pytest.fixture
+def db_session(database: Database) -> Iterator[Session]:
+    """A session whose work is rolled back after the test.
+
+    The test may call ``commit()``: with ``create_savepoint`` that only
+    releases a SAVEPOINT inside the outer transaction, which is rolled back.
+    """
+    connection = database.engine.connect()
+    transaction = connection.begin()
+    session = Session(
+        bind=connection,
+        join_transaction_mode="create_savepoint",
+        expire_on_commit=False,
+    )
+    try:
+        yield session
+    finally:
+        session.close()
+        transaction.rollback()
+        connection.close()

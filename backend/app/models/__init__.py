@@ -1,10 +1,36 @@
 """ORM models.
 
-Import every model module here so that ``Base.metadata`` knows about all
-tables; Alembic's ``migrations/env.py`` imports this package for autogenerate.
-Business models (documents, invoices, ...) are added in the next phase.
+Every model is imported here so ``Base.metadata`` knows all tables; Alembic's
+``migrations/env.py`` imports this package for autogenerate.
 """
 
 from app.db.base import Base
+from app.models.document import Document
+from app.models.enums import (
+    ExtractionMethod,
+    FileType,
+    OperationStatus,
+    ProcessingOperation,
+    ProcessingStatus,
+    Severity,
+)
+from app.models.extracted_text import ExtractedText
+from app.models.invoice import Invoice, InvoiceLineItem
+from app.models.processing_history import ProcessingHistory
+from app.models.validation_error import InvoiceValidationError
 
-__all__ = ["Base"]
+__all__ = [
+    "Base",
+    "Document",
+    "ExtractedText",
+    "ExtractionMethod",
+    "FileType",
+    "Invoice",
+    "InvoiceLineItem",
+    "InvoiceValidationError",
+    "OperationStatus",
+    "ProcessingHistory",
+    "ProcessingOperation",
+    "ProcessingStatus",
+    "Severity",
+]

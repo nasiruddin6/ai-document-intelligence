@@ -2,7 +2,7 @@
 
 A system for ingesting financial documents, extracting invoice data with OCR and an LLM, validating the calculations, comparing documents, and searching them by keyword or meaning. It provides a FastAPI backend and a Next.js dashboard.
 
-> **Project status: 🚧 Phase 0 — Foundation.** The repository contains the folder structure, the architecture and database design, and a configured FastAPI backend (typed settings, logging, error handling, PostgreSQL + Alembic, liveness and readiness checks, 64 passing tests). Document-processing features are **not implemented yet**.
+> **Project status: 🚧 Phase 0 — Foundation.** The repository contains the folder structure, the architecture and database design, and a configured FastAPI backend (typed settings, logging, error handling, PostgreSQL + Alembic, liveness and readiness checks, core database schema, 131 passing tests). Document-processing features are **not implemented yet**.
 
 ---
 
@@ -45,7 +45,7 @@ flowchart LR
     W --> PG
 ```
 
-See [docs/architecture/architecture.md](docs/architecture/architecture.md) for the full design and [docs/database/database-schema.md](docs/database/database-schema.md) for the data model.
+See [docs/architecture/architecture.md](docs/architecture/architecture.md) for the full design and [docs/database/schema.md](docs/database/schema.md) for the data model.
 
 ## Project Structure
 
@@ -76,7 +76,7 @@ ai-document-intelligence/
 │   └── src/{app,components,hooks,lib/api,types}/
 ├── docs/
 │   ├── architecture/            # System architecture and design decisions
-│   ├── database/                # Database schema and ER diagram
+│   ├── database/                # Implemented schema (schema.md) + original proposal
 │   └── development-setup.md     # Local setup guide
 ├── storage/                     # Local uploaded documents (contents git-ignored)
 ├── scripts/                     # Developer/ops helper scripts
@@ -109,7 +109,8 @@ The full guide, including the worker, frontend, and tests, is in **[docs/develop
 | Document | Description |
 |----------|-------------|
 | [docs/architecture/architecture.md](docs/architecture/architecture.md) | Components, processing pipeline, design decisions, API outline |
-| [docs/database/database-schema.md](docs/database/database-schema.md) | Proposed tables, ER diagram, indexes |
+| [docs/database/schema.md](docs/database/schema.md) | Implemented schema: tables, relationships, cascades, indexes |
+| [docs/database/database-schema.md](docs/database/database-schema.md) | Original proposal, incl. planned comparison and embedding tables |
 | [docs/development-setup.md](docs/development-setup.md) | Local environment setup, testing, troubleshooting |
 
 ## Security Notes
@@ -124,7 +125,8 @@ The full guide, including the worker, frontend, and tests, is in **[docs/develop
 - [x] Phase 0: Project structure, architecture & schema design, `/health` endpoint
 - [x] Phase 1: Backend environment (pinned deps, typed config, logging, error handling, `/health`, tests)
 - [x] Phase 2: PostgreSQL integration (SQLAlchemy 2, pooling, sessions, Alembic, readiness check)
-- [ ] Phase 3: Business models & migrations
+- [x] Phase 3: Core schema (6 tables, cascades, indexes, migration, model tests)
+- [ ] Phase 4: Document upload API
 - [ ] Phase 2: Ingestion + text extraction (PyMuPDF, Tesseract, Pandas)
 - [ ] Phase 3: LLM invoice extraction + financial validation
 - [ ] Phase 4: Document comparison (PDF↔PDF, PDF↔Excel)
