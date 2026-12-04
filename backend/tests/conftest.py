@@ -12,8 +12,19 @@ from app.main import create_app
 
 @pytest.fixture
 def settings() -> Settings:
-    """Deterministic settings that ignore the developer's local ``.env`` file."""
-    return Settings(_env_file=None, app_env="test", log_level="WARNING")
+    """Deterministic settings that ignore the developer's local ``.env`` file.
+
+    The database points at a closed port, so unit tests never depend on (or
+    touch) a real PostgreSQL server. Integration tests use their own fixtures.
+    """
+    return Settings(
+        _env_file=None,
+        app_env="test",
+        log_level="WARNING",
+        db_host="127.0.0.1",
+        db_port=1,
+        db_connect_timeout_seconds=1,
+    )
 
 
 @pytest.fixture

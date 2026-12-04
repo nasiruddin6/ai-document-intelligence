@@ -117,7 +117,7 @@ sequenceDiagram
 backend/app/
 ├── main.py             App factory: creates the FastAPI app and registers routers.
 ├── api/                HTTP layer: routing, status codes, dependency injection. No business logic.
-│   ├── health.py       GET /health liveness probe
+│   ├── health.py       GET /health (liveness), GET /health/ready (readiness: DB check)
 │   └── v1/endpoints/   Versioned resource routes (/api/v1/...)
 ├── schemas/            Pydantic models (API contracts and LLM output schemas).
 ├── services/           Use-case orchestration, organised by domain:
@@ -130,7 +130,7 @@ backend/app/
 ├── validators/         Deterministic financial rule engine (line totals, subtotal, tax, grand total)
 ├── tasks/              Celery app and task definitions (thin wrappers around services).
 ├── models/             SQLAlchemy ORM models.
-├── db/                 Engine, session management, base metadata.
+├── db/                 Engine + pool, per-request sessions (get_db), session_scope, DB health check, Base.
 ├── core/               Settings (pydantic-settings), logging, exceptions, security.
 └── utils/              Small, dependency-free helpers.
 
@@ -157,7 +157,8 @@ backend/tests/          Pytest suite (unit/ and integration/).
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET` | `/health` | Liveness probe (implemented). DB + Redis readiness will be added with those integrations |
+| `GET` | `/health` | Liveness probe (implemented) |
+| `GET` | `/health/ready` | Readiness: database check, 503 when down (implemented). Redis check added with Celery |
 | `POST` | `/api/v1/documents` | Upload a document (multipart) |
 | `GET` | `/api/v1/documents` | List documents (filter by status/type, paginate) |
 | `GET` | `/api/v1/documents/{id}` | Document metadata + processing status |

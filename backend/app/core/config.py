@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 ENV_FILE = BACKEND_DIR / ".env"
@@ -54,11 +55,25 @@ class Settings(BaseSettings):
     )
     secret_key: SecretStr = SecretStr(INSECURE_DEFAULT_SECRET)
 
-    # --- PostgreSQL (wired up in the database phase) ---
-    database_url: SecretStr | None = None
-    test_database_url: SecretStr | None = None
-    database_pool_size: int = Field(default=5, ge=1)
-    database_echo: bool = False
+    # --- PostgreSQL ---
+    # Connection parts are separate variables so no secret ever has to be
+    # embedded in a URL string; the URL is built (and escaped) in code.
+    db_host: str = "localhost"
+    db_port: int = Field(default=5432, ge=1, le=65535)
+    db_name: str = "doc_intel"
+    db_user: str = "doc_intel"
+    db_password: SecretStr | None = None
+    db_test_name: str | None = None  # defaults to "<db_name>_test"
+    # Connection pool (SQLAlchemy QueuePool)
+    db_pool_size: int = Field(default=5, ge=1)
+    db_max_overflow: int = Field(default=10, ge=0)
+    db_pool_timeout_seconds: float = Field(default=30, gt=0)
+    db_pool_recycle_seconds: int = Field(default=1800, ge=-1)
+    db_pool_pre_ping: bool = True
+    # Per-connection limits
+    db_connect_timeout_seconds: int = Field(default=5, ge=1)
+    db_statement_timeout_ms: int = Field(default=30_000, ge=0)  # 0 = no limit
+    db_echo: bool = False  # log every SQL statement (debugging only)
 
     # --- Redis / Celery (wired up in the background-jobs phase) ---
     redis_url: str = "redis://localhost:6379/0"
@@ -115,8 +130,8 @@ class Settings(BaseSettings):
         return value.upper() if isinstance(value, str) else value
 
     @field_validator(
-        "database_url",
-        "test_database_url",
+        "db_password",
+        "db_test_name",
         "llm_api_key",
         "embedding_api_key",
         "llm_provider",
@@ -148,6 +163,25 @@ class Settings(BaseSettings):
     @property
     def max_upload_size_bytes(self) -> int:
         return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def effective_test_db_name(self) -> str:
+        return self.db_test_name or f"{self.db_name}_test"
+
+    def database_url(self, *, database: str | None = None) -> URL:
+        """Build the SQLAlchemy URL (psycopg 3 driver) from the ``DB_*`` parts.
+
+        ``URL`` escapes special characters in the password and hides it when
+        rendered with ``str()``/``repr()``, so it is safe to log.
+        """
+        return URL.create(
+            drivername="postgresql+psycopg",
+            username=self.db_user,
+            password=self.db_password.get_secret_value() if self.db_password else None,
+            host=self.db_host,
+            port=self.db_port,
+            database=database or self.db_name,
+        )
 
 
 @lru_cache

@@ -1,0 +1,98 @@
+"""Fixtures for integration tests against a real PostgreSQL test database.
+
+Safety: these tests run migrations and create/drop tables, so they only ever
+target the database named by ``DB_TEST_NAME`` (default ``<DB_NAME>_test``),
+and refuse to run unless that name ends with ``_test``.
+
+If the test database is unreachable the tests are *skipped* (shown as "s"
+with the reason by ``pytest -ra``), never silently passed.
+"""
+
+from collections.abc import Iterator
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.core.config import BACKEND_DIR, Settings
+from app.db.session import Database
+from app.main import create_app
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for item in items:
+        if "tests/integration/" in str(item.path).replace("\\", "/"):
+            item.add_marker(pytest.mark.integration)
+
+
+@pytest.fixture(scope="session")
+def integration_settings() -> Settings:
+    base = Settings()  # reads DB_* from the environment / backend/.env
+    test_db = base.effective_test_db_name
+    if not test_db.endswith("_test"):
+        pytest.exit(
+            f"Refusing to run integration tests against {test_db!r}: name must end in '_test'."
+        )
+    if base.db_password is None:
+        pytest.skip("DB_PASSWORD is not set; integration tests need backend/.env")
+
+    settings = base.model_copy(
+        update={"db_name": test_db, "app_env": "test", "log_level": "WARNING"}
+    )
+    probe = Database(settings)
+    try:
+        with probe.engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        pytest.skip(f"Test database {test_db!r} is unreachable ({exc.__class__.__name__})")
+    finally:
+        probe.dispose()
+    return settings
+
+
+def alembic_config(engine: Engine) -> Config:
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.attributes["configure_logger"] = False
+    return config
+
+
+def run_alembic(engine: Engine, action: str, revision: str) -> None:
+    """Run ``alembic upgrade|downgrade <revision>`` on the given engine."""
+    config = alembic_config(engine)
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        getattr(command, action)(config, revision)
+
+
+@pytest.fixture(scope="session")
+def database(integration_settings: Settings) -> Iterator[Database]:
+    db = Database(integration_settings)
+    run_alembic(db.engine, "upgrade", "head")
+    yield db
+    db.dispose()
+
+
+@pytest.fixture
+def db_client(integration_settings: Settings) -> Iterator[TestClient]:
+    with TestClient(create_app(integration_settings), raise_server_exceptions=False) as client:
+        yield client
+
+
+@pytest.fixture
+def scratch_table(database: Database) -> Iterator[str]:
+    """A throwaway table for transaction tests; dropped afterwards."""
+    name = "_it_scratch"
+    with database.engine.begin() as connection:
+        connection.execute(text(f"DROP TABLE IF EXISTS {name}"))
+        connection.execute(text(f"CREATE TABLE {name} (id serial PRIMARY KEY, note text NOT NULL)"))
+    yield name
+    with database.engine.begin() as connection:
+        connection.execute(text(f"DROP TABLE IF EXISTS {name}"))
+
+
+def count_rows(database: Database, table: str) -> int:
+    with database.engine.connect() as connection:
+        return int(connection.execute(text(f"SELECT count(*) FROM {table}")).scalar_one())  # noqa: S608

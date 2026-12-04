@@ -2,7 +2,7 @@
 
 A system for ingesting financial documents, extracting invoice data with OCR and an LLM, validating the calculations, comparing documents, and searching them by keyword or meaning. It provides a FastAPI backend and a Next.js dashboard.
 
-> **Project status: 🚧 Phase 0 — Foundation.** The repository contains the folder structure, the architecture and database design, and a configured FastAPI backend (typed settings, logging, error handling, `/health`, 26 passing tests). Document-processing features are **not implemented yet**.
+> **Project status: 🚧 Phase 0 — Foundation.** The repository contains the folder structure, the architecture and database design, and a configured FastAPI backend (typed settings, logging, error handling, PostgreSQL + Alembic, liveness and readiness checks, 64 passing tests). Document-processing features are **not implemented yet**.
 
 ---
 
@@ -64,7 +64,8 @@ ai-document-intelligence/
 │   │   ├── validators/          # Deterministic financial validation rules
 │   │   ├── tasks/               # Celery app + background tasks
 │   │   └── utils/               # Small shared helpers
-│   ├── migrations/              # Alembic migrations (planned)
+│   ├── migrations/              # Alembic migrations (env.py + versions/)
+│   ├── alembic.ini              # Alembic config (no credentials; reads DB_*)
 │   ├── tests/                   # Pytest suite (unit/, integration/)
 │   ├── requirements.txt         # Runtime dependencies
 │   ├── requirements-dev.txt     # Test and lint tools
@@ -96,6 +97,7 @@ docker compose up -d                       # PostgreSQL (pgvector) + Redis
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r backend/requirements-dev.txt
 cd backend
+alembic upgrade head                       # apply database migrations
 pytest                                     # run the test suite
 uvicorn app.main:app --reload --port 8000  # http://localhost:8000/docs
 ```
@@ -121,7 +123,8 @@ The full guide, including the worker, frontend, and tests, is in **[docs/develop
 
 - [x] Phase 0: Project structure, architecture & schema design, `/health` endpoint
 - [x] Phase 1: Backend environment (pinned deps, typed config, logging, error handling, `/health`, tests)
-- [ ] Phase 1b: Database models & migrations
+- [x] Phase 2: PostgreSQL integration (SQLAlchemy 2, pooling, sessions, Alembic, readiness check)
+- [ ] Phase 3: Business models & migrations
 - [ ] Phase 2: Ingestion + text extraction (PyMuPDF, Tesseract, Pandas)
 - [ ] Phase 3: LLM invoice extraction + financial validation
 - [ ] Phase 4: Document comparison (PDF↔PDF, PDF↔Excel)

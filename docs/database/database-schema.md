@@ -1,6 +1,6 @@
 # Database Schema (Proposed)
 
-> **Status:** Proposal (v0.1). The schema will be implemented as SQLAlchemy models with Alembic migrations. Nothing in this document has been created in a database yet.
+> **Status:** Proposal (v0.1). Database integration is in place (SQLAlchemy 2, Alembic). The baseline migration `482723fcc0a1` only enables `pg_trgm`; the tables below are created in later migrations. `vector` (pgvector) is enabled in the semantic-search migration.
 
 **Engine:** PostgreSQL 16 with the `pgvector` extension.
 **Conventions:**

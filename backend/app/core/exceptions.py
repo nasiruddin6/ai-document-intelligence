@@ -15,6 +15,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError, SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging import request_id_ctx
@@ -48,6 +49,11 @@ class ConflictError(AppError):
 class UnsupportedFileTypeError(AppError):
     status_code = status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
     code = "unsupported_file_type"
+
+
+class DatabaseUnavailableError(AppError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "database_unavailable"
 
 
 class ExternalServiceError(AppError):
@@ -109,6 +115,40 @@ async def validation_exception_handler(request: Request, exc: Exception) -> JSON
     )
 
 
+async def database_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Map SQLAlchemy errors to safe responses. Driver messages (which can
+    include SQL, host and user names) are logged, never returned."""
+    assert isinstance(exc, SQLAlchemyError)
+    if isinstance(exc, IntegrityError):
+        logger.info("Integrity error on %s %s", request.method, request.url.path)
+        return _error_response(
+            status.HTTP_409_CONFLICT,
+            "conflict",
+            "The request conflicts with existing data.",
+        )
+    if isinstance(exc, OperationalError) or (
+        isinstance(exc, DBAPIError) and exc.connection_invalidated
+    ):
+        logger.error(
+            "Database unavailable during %s %s: %s",
+            request.method,
+            request.url.path,
+            exc.__class__.__name__,
+        )
+        return _error_response(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "database_unavailable",
+            "The database is temporarily unavailable. Please retry shortly.",
+            headers={"Retry-After": "5"},
+        )
+    logger.exception("Database error during %s %s", request.method, request.url.path)
+    return _error_response(
+        status.HTTP_500_INTERNAL_SERVER_ERROR,
+        "database_error",
+        "A database error occurred.",
+    )
+
+
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     # Full traceback goes to the server log only; clients get a generic message
     # so internal details (paths, SQL, credentials) are never leaked.
@@ -124,4 +164,5 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, app_error_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(SQLAlchemyError, database_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

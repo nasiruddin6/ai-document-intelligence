@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 
 from app import __version__
 from app.api.health import router as health_router
@@ -20,6 +21,8 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
+from app.db.health import check_database
+from app.db.session import Database
 
 logger = logging.getLogger(__name__)
 
@@ -33,12 +36,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
+    # The engine connects lazily, so creating it never fails when PostgreSQL
+    # is down; the readiness endpoint reports that instead.
+    database = Database(settings)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         logger.info(
             "Starting %s v%s (env=%s)", settings.service_name, __version__, settings.app_env
         )
+        db_health = await run_in_threadpool(check_database, database.engine)
+        if db_health.is_up:
+            logger.info("Database reachable (%.1f ms)", db_health.latency_ms or 0)
+        else:
+            logger.warning("Database NOT reachable at startup; /health/ready will report 503")
         yield
+        database.dispose()
         logger.info("Shutting down %s", settings.service_name)
 
     application = FastAPI(
@@ -51,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         debug=settings.app_debug,
         lifespan=lifespan,
     )
+    application.state.db = database
     # Use the injected settings for every Depends(get_settings) in this app.
     application.dependency_overrides[get_settings] = lambda: settings
 
