@@ -2,7 +2,7 @@
 
 A system for ingesting financial documents, extracting invoice data with OCR and an LLM, validating the calculations, comparing documents, and searching them by keyword or meaning. It provides a FastAPI backend and a Next.js dashboard.
 
-> **Project status: 🚧 Phase 0 — Foundation.** The repository contains the folder structure, the architecture and database design, and a configured FastAPI backend (typed settings, logging, error handling, PostgreSQL + Alembic, liveness and readiness checks, core database schema, document upload API, PDF text extraction engine, 323 passing tests). Document-processing features are **not implemented yet**.
+> **Project status: 🚧 Phase 0 — Foundation.** The repository contains the folder structure, the architecture and database design, and a configured FastAPI backend (typed settings, logging, error handling, PostgreSQL + Alembic, liveness and readiness checks, core database schema, document upload API, PDF text extraction engine, OCR engine, 428 passing tests). Document-processing features are **not implemented yet**.
 
 ---
 
@@ -113,6 +113,7 @@ The full guide, including the worker, frontend, and tests, is in **[docs/develop
 | [docs/database/database-schema.md](docs/database/database-schema.md) | Original proposal, incl. planned comparison and embedding tables |
 | [docs/api/documents.md](docs/api/documents.md) | Upload, list and detail endpoints, limits, error codes |
 | [docs/processing/pdf-extraction.md](docs/processing/pdf-extraction.md) | PDF engine: page classification, batching, OCR hand-off, manual run |
+| [docs/processing/ocr.md](docs/processing/ocr.md) | OCR engine: quality checks, preprocessing, confidence, errors, manual run |
 | [docs/development-setup.md](docs/development-setup.md) | Local environment setup, testing, troubleshooting |
 
 ## Security Notes
@@ -130,6 +131,7 @@ The full guide, including the worker, frontend, and tests, is in **[docs/develop
 - [x] Phase 3: Core schema (6 tables, cascades, indexes, migration, model tests)
 - [x] Phase 4: Document upload API (validation, dedup, storage, list/detail)
 - [x] Phase 5: PDF processing (PyMuPDF, page batches, scanned/empty/corrupted/password detection, metadata)
+- [x] Phase 6: OCR engine (Tesseract, image quality checks, preprocessing, multi-frame TIFF, scanned PDF pages)
 - [ ] Phase 2: Ingestion + text extraction (PyMuPDF, Tesseract, Pandas)
 - [ ] Phase 3: LLM invoice extraction + financial validation
 - [ ] Phase 4: Document comparison (PDF↔PDF, PDF↔Excel)

@@ -111,7 +111,17 @@ class Settings(BaseSettings):
     # --- OCR / PDF ---
     tesseract_cmd: str = "tesseract"
     ocr_languages: str = "eng"
-    ocr_dpi: int = Field(default=300, ge=72)
+    ocr_dpi: int = Field(default=300, ge=72, le=600)  # PDF page render resolution
+    ocr_timeout_seconds: float = Field(default=120, gt=0)  # per page
+    ocr_page_segmentation_mode: int = Field(default=3, ge=0, le=13)  # Tesseract --psm
+    # Mean word confidence (0-100) below which a page is flagged for review ...
+    ocr_low_confidence: float = Field(default=60, ge=0, le=100)
+    # ... and below which the result is rejected as unreadable.
+    ocr_reject_confidence: float = Field(default=20, ge=0, le=100)
+    # Images are rejected above this size (decompression-bomb guard) and
+    # scaled down above the working size to bound memory.
+    ocr_max_image_pixels: int = Field(default=150_000_000, gt=0, le=178_000_000)
+    ocr_max_working_pixels: int = Field(default=40_000_000, gt=0)
     pdf_text_min_chars: int = Field(default=50, ge=0)
     pdf_page_batch_size: int = Field(default=50, ge=1, le=1000)
     pdf_max_pages: int = Field(default=5000, ge=1)

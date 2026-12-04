@@ -31,6 +31,7 @@ This module has no database access; see
 from __future__ import annotations
 
 import logging
+import math
 import re
 import unicodedata
 from collections.abc import Iterator
@@ -42,6 +43,7 @@ from types import TracebackType
 from typing import Any, Self
 
 import pymupdf
+from PIL import Image
 
 from app.models.enums import PageKind
 
@@ -382,6 +384,32 @@ class OpenPdf:
         if char_count == 0 and len(page.get_cdrawings()) >= OUTLINED_TEXT_MIN_PATHS:
             return PageKind.NEEDS_OCR
         return PageKind.TEXT if char_count else PageKind.EMPTY
+
+    # -- rendering (for OCR) --------------------------------------------------------------
+    def render_page(
+        self, page_number: int, *, dpi: int, max_pixels: int
+    ) -> tuple[Image.Image, int]:
+        """Render one page (1-based) as an 8-bit grayscale image.
+
+        The resolution is lowered when the page would exceed ``max_pixels``
+        (e.g. a poster-sized page), so memory stays bounded. Returns the image
+        and the DPI actually used.
+        """
+        page = self._doc.load_page(page_number - 1)
+        try:
+            rect = page.rect
+            pixels = rect.width * rect.height * (dpi / 72) ** 2
+            if pixels > max_pixels:
+                dpi = max(72, int(dpi * math.sqrt(max_pixels / pixels)))
+            pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY, alpha=False)
+            image = Image.frombytes(
+                "L", (pix.width, pix.height), pix.samples, "raw", "L", pix.stride
+            )
+            del pix
+        finally:
+            del page
+            pymupdf.TOOLS.store_shrink(100)
+        return image, dpi
 
     # -- context manager ----------------------------------------------------------------
     def close(self) -> None:

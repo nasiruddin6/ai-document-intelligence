@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import hashlib
-import io
 import uuid
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -16,13 +13,11 @@ from app.core.config import Settings
 from app.core.exceptions import NotFoundError
 from app.db.session import Database
 from app.models import (
-    Document,
     ExtractedText,
     ExtractionMethod,
     FileType,
     OperationStatus,
     PageKind,
-    ProcessingHistory,
     ProcessingOperation,
     ProcessingStatus,
 )
@@ -30,75 +25,14 @@ from app.processors.pdf_processor import ContentProfile
 from app.services.extraction.pdf_extraction import NotAPdfDocumentError, PdfExtractionService
 from app.services.ingestion.storage import LocalFileStorage
 from tests import pdf_samples as samples
-
-
-@pytest.fixture
-def settings(integration_settings: Settings, tmp_path: Path) -> Settings:
-    return integration_settings.model_copy(
-        update={"storage_local_path": tmp_path / "storage", "pdf_page_batch_size": 20}
-    )
-
-
-@pytest.fixture
-def storage(settings: Settings) -> LocalFileStorage:
-    store = LocalFileStorage(settings.storage_dir)
-    store.ensure_dirs()
-    return store
-
-
-@pytest.fixture
-def session(database: Database, clean_db: None) -> Iterator[Session]:
-    with database.session_factory() as db_session:
-        yield db_session
+from tests.integration.extraction_helpers import history, page_rows, store_document
 
 
 @pytest.fixture
 def service(
-    session: Session, storage: LocalFileStorage, settings: Settings
+    session: Session, storage: LocalFileStorage, extraction_settings: Settings
 ) -> PdfExtractionService:
-    return PdfExtractionService(session, storage, settings)
-
-
-def store_document(
-    session: Session, storage: LocalFileStorage, source: Path, file_type: FileType = FileType.PDF
-) -> Document:
-    """Put a file in storage and create its Document row (as an upload would)."""
-    data = source.read_bytes()
-    staged = storage.stage(io.BytesIO(data), max_bytes=len(data) + 1)
-    stored_name = storage.new_stored_filename(file_type.value)
-    storage.commit(staged, stored_name)
-    document = Document(
-        original_filename=source.name,
-        stored_filename=stored_name,
-        file_type=file_type,
-        mime_type="application/pdf",
-        file_size=len(data),
-        file_hash=hashlib.sha256(data).hexdigest(),
-    )
-    session.add(document)
-    session.commit()
-    return document
-
-
-def page_rows(session: Session, document_id: uuid.UUID) -> list[ExtractedText]:
-    return list(
-        session.scalars(
-            select(ExtractedText)
-            .where(ExtractedText.document_id == document_id)
-            .order_by(ExtractedText.page_number)
-        )
-    )
-
-
-def history(session: Session, document_id: uuid.UUID) -> list[ProcessingHistory]:
-    session.expire_all()
-    return list(
-        session.scalars(
-            select(ProcessingHistory)
-            .where(ProcessingHistory.document_id == document_id)
-            .order_by(ProcessingHistory.started_at)
-        )
-    )
+    return PdfExtractionService(session, storage, extraction_settings)
 
 
 # --------------------------------------------------------------------- success

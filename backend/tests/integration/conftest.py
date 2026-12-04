@@ -9,6 +9,7 @@ with the reason by ``pytest -ra``), never silently passed.
 """
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from alembic import command
@@ -21,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.core.config import BACKEND_DIR, Settings
 from app.db.session import Database
 from app.main import create_app
+from app.services.ingestion.storage import LocalFileStorage
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -138,3 +140,24 @@ def clean_db(database: Database) -> Iterator[None]:
     truncate()
     yield
     truncate()
+
+
+# --- extraction services -------------------------------------------------------------
+@pytest.fixture
+def extraction_settings(integration_settings: Settings, tmp_path: Path) -> Settings:
+    return integration_settings.model_copy(
+        update={"storage_local_path": tmp_path / "storage", "pdf_page_batch_size": 20}
+    )
+
+
+@pytest.fixture
+def storage(extraction_settings: Settings) -> LocalFileStorage:
+    store = LocalFileStorage(extraction_settings.storage_dir)
+    store.ensure_dirs()
+    return store
+
+
+@pytest.fixture
+def session(database: Database, clean_db: None) -> Iterator[Session]:
+    with database.session_factory() as db_session:
+        yield db_session

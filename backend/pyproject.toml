@@ -7,6 +7,7 @@ pythonpath = ["."]
 addopts = "-ra --strict-markers"
 markers = [
     "integration: needs a real PostgreSQL test database (DB_* settings, DB_TEST_NAME)",
+    "tesseract: runs the real Tesseract binary (skipped when it is not installed)",
 ]
 
 [tool.ruff]
@@ -49,5 +50,5 @@ module = ["app.processors.*"]
 disallow_untyped_calls = false
 
 [[tool.mypy.overrides]]
-module = ["openpyxl", "openpyxl.*"]
+module = ["openpyxl", "openpyxl.*", "pytesseract", "pytesseract.*"]
 ignore_missing_imports = true
