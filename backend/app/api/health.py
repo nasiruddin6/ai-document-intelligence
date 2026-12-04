@@ -1,19 +1,24 @@
 """Health check route used by load balancers, orchestrators and monitoring."""
 
-from fastapi import APIRouter
+from typing import Annotated
 
+from fastapi import APIRouter, Depends
+
+from app.core.config import Settings, get_settings
 from app.schemas.health import HealthResponse
-
-SERVICE_NAME = "document-intelligence-api"
 
 router = APIRouter(tags=["health"])
 
 
-@router.get("/health", response_model=HealthResponse, summary="Service liveness check")
-def health_check() -> HealthResponse:
+@router.get(
+    "/health",
+    response_model=HealthResponse,
+    summary="Service liveness check",
+)
+def health_check(settings: Annotated[Settings, Depends(get_settings)]) -> HealthResponse:
     """Report that the API process is running.
 
-    This is a liveness probe only. Database and Redis readiness checks will be
-    added once those integrations exist.
+    This is a liveness probe only: it does not touch the database or Redis.
+    Dependency readiness checks will be added when those integrations exist.
     """
-    return HealthResponse(status="healthy", service=SERVICE_NAME)
+    return HealthResponse(status="healthy", service=settings.service_name)

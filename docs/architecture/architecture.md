@@ -157,7 +157,7 @@ backend/tests/          Pytest suite (unit/ and integration/).
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `GET` | `/api/v1/health` | Liveness/readiness (DB + Redis) |
+| `GET` | `/health` | Liveness probe (implemented). DB + Redis readiness will be added with those integrations |
 | `POST` | `/api/v1/documents` | Upload a document (multipart) |
 | `GET` | `/api/v1/documents` | List documents (filter by status/type, paginate) |
 | `GET` | `/api/v1/documents/{id}` | Document metadata + processing status |

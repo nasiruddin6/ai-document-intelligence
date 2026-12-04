@@ -2,7 +2,7 @@
 
 A system for ingesting financial documents, extracting invoice data with OCR and an LLM, validating the calculations, comparing documents, and searching them by keyword or meaning. It provides a FastAPI backend and a Next.js dashboard.
 
-> **Project status: 🚧 Phase 0 — Foundation.** The repository contains the folder structure, the architecture and database design, and a minimal FastAPI app with a `/health` endpoint. Document-processing features are **not implemented yet**.
+> **Project status: 🚧 Phase 0 — Foundation.** The repository contains the folder structure, the architecture and database design, and a configured FastAPI backend (typed settings, logging, error handling, `/health`, 26 passing tests). Document-processing features are **not implemented yet**.
 
 ---
 
@@ -53,9 +53,9 @@ See [docs/architecture/architecture.md](docs/architecture/architecture.md) for t
 ai-document-intelligence/
 ├── backend/                     # Python / FastAPI service
 │   ├── app/
-│   │   ├── main.py              # FastAPI app factory + /health
+│   │   ├── main.py              # FastAPI app factory (middleware, error handlers, routers)
 │   │   ├── api/                 # HTTP route handlers (thin; no business logic)
-│   │   ├── core/                # Settings, logging, exceptions, security
+│   │   ├── core/                # Settings, logging, request-ID middleware, error handling
 │   │   ├── db/                  # SQLAlchemy engine, session, base metadata
 │   │   ├── models/              # SQLAlchemy ORM models
 │   │   ├── schemas/             # Pydantic request/response and LLM output schemas
@@ -68,7 +68,7 @@ ai-document-intelligence/
 │   ├── tests/                   # Pytest suite (unit/, integration/)
 │   ├── requirements.txt         # Runtime dependencies
 │   ├── requirements-dev.txt     # Test and lint tools
-│   ├── pytest.ini               # Pytest configuration
+│   ├── pyproject.toml           # Pytest, Ruff and mypy configuration
 │   └── .env.example             # Backend environment template
 ├── frontend/                    # Next.js + TypeScript dashboard (scaffold pending)
 │   ├── public/
@@ -93,10 +93,11 @@ cp .env.example .env                       # then edit the placeholder values
 cp backend/.env.example backend/.env
 docker compose up -d                       # PostgreSQL (pgvector) + Redis
 
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r backend/requirements-dev.txt
 cd backend
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-uvicorn app.main:app --reload --port 8000  # http://localhost:8000/health
+pytest                                     # run the test suite
+uvicorn app.main:app --reload --port 8000  # http://localhost:8000/docs
 ```
 
 The full guide, including the worker, frontend, and tests, is in **[docs/development-setup.md](docs/development-setup.md)**.
@@ -119,7 +120,8 @@ The full guide, including the worker, frontend, and tests, is in **[docs/develop
 ## Roadmap
 
 - [x] Phase 0: Project structure, architecture & schema design, `/health` endpoint
-- [ ] Phase 1: Backend foundation (config, DB models, migrations, health endpoint)
+- [x] Phase 1: Backend environment (pinned deps, typed config, logging, error handling, `/health`, tests)
+- [ ] Phase 1b: Database models & migrations
 - [ ] Phase 2: Ingestion + text extraction (PyMuPDF, Tesseract, Pandas)
 - [ ] Phase 3: LLM invoice extraction + financial validation
 - [ ] Phase 4: Document comparison (PDF↔PDF, PDF↔Excel)

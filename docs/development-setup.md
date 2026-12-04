@@ -67,20 +67,28 @@ docker exec -it doc-intel-postgres psql -U doc_intel -d doc_intel -c "CREATE DAT
 
 ## 4. Backend
 
+The virtual environment lives at the repository root (`.venv/`, git-ignored). Python 3.12 is required: on systems where `python3` is older, call `python3.12` explicitly.
+
 ```bash
-cd backend
-python3 -m venv .venv
+# From the repository root
+python3.12 -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install --upgrade pip
-pip install -r requirements-dev.txt  # runtime + test/lint tools
+pip install -r backend/requirements-dev.txt   # runtime + test/lint tools
 
+cd backend
 alembic upgrade head                 # (planned) once migrations exist
 uvicorn app.main:app --reload --port 8000
 ```
 
 When the backend is running:
 - Health check: http://localhost:8000/health
-- OpenAPI docs: http://localhost:8000/docs
+- Swagger UI: http://localhost:8000/docs
+- OpenAPI schema: http://localhost:8000/openapi.json
+
+Every response carries an `X-Request-ID` header, and the same ID appears in every log line for that request. Errors always use one JSON shape: `{"error": {"code", "message", "request_id"}}`.
+
+Dependencies are pinned to exact versions. `opentelemetry-api` is pinned to 1.45.3 on purpose: see the comment in `backend/requirements.txt`.
 
 ## 5. Celery Worker (planned)
 
@@ -103,8 +111,9 @@ The frontend reads `NEXT_PUBLIC_API_BASE_URL`. Copy it from the root `.env.examp
 ## 7. Running Tests
 
 ```bash
-# Backend (from backend/, virtualenv active; settings in backend/pytest.ini)
+# Backend (from backend/, virtualenv active; settings in backend/pyproject.toml)
 pytest                               # all backend tests
+pytest -v --cov=app --cov-report=term-missing   # with coverage
 pytest tests/unit                    # (planned) unit tests
 pytest tests/integration             # (planned) requires docker compose services
 
@@ -117,15 +126,18 @@ Test conventions:
 - **Integration tests** use `TEST_DATABASE_URL` and real PostgreSQL and Redis.
 - Fixtures come from `tests/fixtures/` and `sample_data/`. Only synthetic, non-confidential documents are allowed.
 
-## 8. Code Quality (planned)
+## 8. Code Quality
 
-| Area | Tool |
-|------|------|
-| Python lint + format | Ruff |
-| Python types | mypy |
-| TS/JS lint | ESLint (Next.js config) |
-| TS/JS format | Prettier |
-| Git hooks | pre-commit |
+| Area | Tool | Command (from `backend/`) |
+|------|------|---------------------------|
+| Python lint | Ruff | `ruff check .` |
+| Python format | Ruff | `ruff format .` |
+| Python types | mypy (strict) | `mypy app tests` |
+| TS/JS lint | ESLint (planned) | |
+| TS/JS format | Prettier (planned) | |
+| Git hooks | pre-commit (planned) | |
+
+Tool settings live in `backend/pyproject.toml`.
 
 ## 9. Branching & Commits
 
