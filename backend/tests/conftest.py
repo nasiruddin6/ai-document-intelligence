@@ -1,6 +1,7 @@
 """Shared pytest fixtures."""
 
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -11,7 +12,7 @@ from app.main import create_app
 
 
 @pytest.fixture
-def settings() -> Settings:
+def settings(tmp_path: Path) -> Settings:
     """Deterministic settings that ignore the developer's local ``.env`` file.
 
     The database points at a closed port, so unit tests never depend on (or
@@ -24,6 +25,7 @@ def settings() -> Settings:
         db_host="127.0.0.1",
         db_port=1,
         db_connect_timeout_seconds=1,
+        storage_local_path=tmp_path / "storage",  # never touch the real storage/
     )
 
 

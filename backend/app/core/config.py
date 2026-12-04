@@ -97,8 +97,13 @@ class Settings(BaseSettings):
     embedding_dimensions: int = Field(default=1024, gt=0)
 
     # --- File storage & uploads ---
+    # Relative paths are resolved against backend/, not the current directory,
+    # so files land in the same place however the server is started.
     storage_local_path: Path = Path("../storage")
     max_upload_size_mb: int = Field(default=25, gt=0)
+    max_files_per_upload: int = Field(default=10, ge=1, le=100)
+    # Zip-bomb guard for XLSX: limit on the declared uncompressed size.
+    max_xlsx_uncompressed_mb: int = Field(default=200, gt=0)
     allowed_extensions: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["pdf", "jpg", "jpeg", "png", "tif", "tiff", "xlsx", "xls", "csv"]
     )
@@ -163,6 +168,17 @@ class Settings(BaseSettings):
     @property
     def max_upload_size_bytes(self) -> int:
         return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def storage_dir(self) -> Path:
+        """Absolute storage root (relative paths are resolved against backend/)."""
+        path = self.storage_local_path.expanduser()
+        return (path if path.is_absolute() else BACKEND_DIR / path).resolve()
+
+    @property
+    def max_request_body_bytes(self) -> int:
+        """Upper bound for a whole request: every file at the limit + 1 MiB overhead."""
+        return self.max_files_per_upload * self.max_upload_size_bytes + 1024 * 1024
 
     @property
     def effective_test_db_name(self) -> str:

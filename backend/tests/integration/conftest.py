@@ -30,7 +30,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture(scope="session")
-def integration_settings() -> Settings:
+def integration_settings(tmp_path_factory: pytest.TempPathFactory) -> Settings:
     base = Settings()  # reads DB_* from the environment / backend/.env
     test_db = base.effective_test_db_name
     if not test_db.endswith("_test"):
@@ -41,7 +41,13 @@ def integration_settings() -> Settings:
         pytest.skip("DB_PASSWORD is not set; integration tests need backend/.env")
 
     settings = base.model_copy(
-        update={"db_name": test_db, "app_env": "test", "log_level": "WARNING"}
+        update={
+            "db_name": test_db,
+            "app_env": "test",
+            "log_level": "WARNING",
+            # Never touch the real storage/ directory from tests.
+            "storage_local_path": tmp_path_factory.mktemp("storage"),
+        }
     )
     probe = Database(settings)
     try:

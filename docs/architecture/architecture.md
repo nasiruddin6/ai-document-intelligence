@@ -159,9 +159,9 @@ backend/tests/          Pytest suite (unit/ and integration/).
 |--------|------|---------|
 | `GET` | `/health` | Liveness probe (implemented) |
 | `GET` | `/health/ready` | Readiness: database check, 503 when down (implemented). Redis check added with Celery |
-| `POST` | `/api/v1/documents` | Upload a document (multipart) |
-| `GET` | `/api/v1/documents` | List documents (filter by status/type, paginate) |
-| `GET` | `/api/v1/documents/{id}` | Document metadata + processing status |
+| `POST` | `/api/v1/documents/upload` | Upload one or more files (multipart) (implemented) |
+| `GET` | `/api/v1/documents` | List documents: filter, search, sort, paginate (implemented) |
+| `GET` | `/api/v1/documents/{id}` | Document metadata + processing history (implemented) |
 | `GET` | `/api/v1/documents/{id}/file` | Download the original file |
 | `DELETE` | `/api/v1/documents/{id}` | Delete document and derived data |
 | `POST` | `/api/v1/documents/{id}/reprocess` | Re-run the pipeline |

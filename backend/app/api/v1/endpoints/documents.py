@@ -1,0 +1,142 @@
+"""Document endpoints: upload, list, detail."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings, get_settings
+from app.core.exceptions import AppError
+from app.db.session import get_db
+from app.models import FileType, ProcessingStatus
+from app.schemas.documents import (
+    DocumentDetail,
+    DocumentRead,
+    Page,
+    UploadResponse,
+    UploadStatus,
+    UploadSummary,
+)
+from app.schemas.errors import ErrorResponse
+from app.services.documents import DocumentFilters, DocumentSort, get_document, list_documents
+from app.services.ingestion.storage import LocalFileStorage
+from app.services.ingestion.upload_service import DocumentUploadService, IncomingFile
+
+router = APIRouter(prefix="/documents", tags=["documents"])
+
+SessionDep = Annotated[Session, Depends(get_db)]
+SettingsDep = Annotated[Settings, Depends(get_settings)]
+
+
+class TooManyFilesError(AppError):
+    status_code = status.HTTP_400_BAD_REQUEST
+    code = "too_many_files"
+
+
+def get_storage(request: Request) -> LocalFileStorage:
+    storage: LocalFileStorage = request.app.state.storage
+    return storage
+
+
+@router.post(
+    "/upload",
+    response_model=UploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload one or more documents",
+    responses={
+        200: {"model": UploadResponse, "description": "All files were duplicates"},
+        207: {"model": UploadResponse, "description": "Some files were rejected"},
+        400: {"model": ErrorResponse, "description": "Too many files"},
+        413: {"model": ErrorResponse, "description": "Request body too large"},
+        422: {"model": UploadResponse, "description": "Every file was rejected"},
+    },
+)
+def upload_documents(
+    files: Annotated[
+        list[UploadFile],
+        File(description="One or more files: PDF, JPG/JPEG, PNG, TIFF, XLSX, XLS, CSV"),
+    ],
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+    storage: Annotated[LocalFileStorage, Depends(get_storage)],
+) -> UploadResponse:
+    """Validate and store files; processing happens later in background jobs.
+
+    Each file gets its own result (`created`, `duplicate`, or `rejected` with
+    an error code). Status code: **201** if all files were accepted (at least
+    one new), **200** if all were duplicates, **207** if some were rejected,
+    **422** if every file was rejected.
+    """
+    if len(files) > settings.max_files_per_upload:
+        raise TooManyFilesError(
+            f"At most {settings.max_files_per_upload} files can be uploaded per request."
+        )
+
+    service = DocumentUploadService(session, storage, settings)
+    results = service.upload([IncomingFile(f.filename, f.content_type, f.file) for f in files])
+
+    counts = {s: sum(r.status is s for r in results) for s in UploadStatus}
+    summary = UploadSummary(
+        received=len(results),
+        created=counts[UploadStatus.CREATED],
+        duplicates=counts[UploadStatus.DUPLICATE],
+        rejected=counts[UploadStatus.REJECTED],
+    )
+    if summary.rejected == summary.received:
+        response.status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    elif summary.rejected:
+        response.status_code = status.HTTP_207_MULTI_STATUS
+    elif summary.created == 0:
+        response.status_code = status.HTTP_200_OK
+    return UploadResponse(summary=summary, results=results)
+
+
+@router.get("", response_model=Page[DocumentRead], summary="List documents")
+def list_documents_endpoint(
+    session: SessionDep,
+    page: Annotated[int, Query(ge=1, description="1-based page number")] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    status_filter: Annotated[
+        ProcessingStatus | None, Query(alias="status", description="Filter by processing status")
+    ] = None,
+    file_type: Annotated[FileType | None, Query(description="Filter by file type")] = None,
+    q: Annotated[
+        str | None,
+        Query(min_length=1, max_length=255, description="Search in the original filename"),
+    ] = None,
+    uploaded_from: Annotated[datetime | None, Query(description="Uploaded at or after")] = None,
+    uploaded_to: Annotated[datetime | None, Query(description="Uploaded before")] = None,
+    sort: Annotated[DocumentSort, Query(description="Sort order")] = DocumentSort.NEWEST,
+) -> Page[DocumentRead]:
+    filters = DocumentFilters(
+        status=status_filter,
+        file_type=file_type,
+        search=q,
+        uploaded_from=uploaded_from,
+        uploaded_to=uploaded_to,
+    )
+    items, total, pages = list_documents(
+        session, filters, page=page, page_size=page_size, sort=sort
+    )
+    return Page[DocumentRead](
+        items=[DocumentRead.model_validate(d) for d in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+        pages=pages,
+    )
+
+
+@router.get(
+    "/{document_id}",
+    response_model=DocumentDetail,
+    summary="Get one document",
+    responses={404: {"model": ErrorResponse}},
+)
+def get_document_endpoint(document_id: uuid.UUID, session: SessionDep) -> DocumentDetail:
+    return DocumentDetail.model_validate(get_document(session, document_id))

@@ -38,3 +38,10 @@ plugins = ["pydantic.mypy"]
 module = ["tests.*"]
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
+# Tests build sample files with libraries that ship without type hints
+# (PyMuPDF, openpyxl); application code stays fully strict.
+disallow_untyped_calls = false
+
+[[tool.mypy.overrides]]
+module = ["openpyxl", "openpyxl.*"]
+ignore_missing_imports = true
