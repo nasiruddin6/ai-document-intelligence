@@ -2,7 +2,7 @@
 
 A system for ingesting financial documents, extracting invoice data with OCR and an LLM, validating the calculations, comparing documents, and searching them by keyword or meaning. It provides a FastAPI backend and a Next.js dashboard.
 
-> **Project status: 🚧 Phase 0 — Scaffolding.** The repository contains the folder structure, architecture, and database design. Application features are **not implemented yet**.
+> **Project status: 🚧 Phase 0 — Foundation.** The repository contains the folder structure, the architecture and database design, and a minimal FastAPI app with a `/health` endpoint. Document-processing features are **not implemented yet**.
 
 ---
 
@@ -45,77 +45,80 @@ flowchart LR
     W --> PG
 ```
 
-See [docs/architecture.md](docs/architecture.md) for the full design and [docs/database-schema.md](docs/database-schema.md) for the data model.
+See [docs/architecture/architecture.md](docs/architecture/architecture.md) for the full design and [docs/database/database-schema.md](docs/database/database-schema.md) for the data model.
 
-## Repository Structure
+## Project Structure
 
 ```
 ai-document-intelligence/
-├── backend/                    # Python / FastAPI service
+├── backend/                     # Python / FastAPI service
 │   ├── app/
-│   │   ├── api/v1/endpoints/   # HTTP route handlers (thin; no business logic)
-│   │   ├── core/               # Settings, logging, exceptions, security
-│   │   ├── db/                 # SQLAlchemy engine, session, base metadata
-│   │   ├── models/             # ORM models
-│   │   ├── schemas/            # Pydantic request/response and LLM output schemas
-│   │   ├── services/           # Business logic by domain
-│   │   │   ├── ingestion/      #   upload validation, storage, type dispatch
-│   │   │   ├── ocr/            #   PyMuPDF text + Tesseract OCR
-│   │   │   ├── extraction/     #   LLM client, prompts, structured parsing
-│   │   │   ├── validation/     #   financial rule engine
-│   │   │   ├── comparison/     #   PDF↔PDF, PDF↔Excel diffing
-│   │   │   └── search/         #   keyword, semantic, hybrid search
-│   │   ├── workers/            # Celery app + tasks
-│   │   └── utils/              # Small shared helpers
-│   └── migrations/             # Alembic migrations
-├── frontend/                   # Next.js + TypeScript dashboard
-│   ├── public/                 # Static assets
-│   └── src/
-│       ├── app/                # App Router pages and layouts
-│       ├── components/         # Reusable UI components
-│       ├── hooks/              # Custom React hooks
-│       ├── lib/api/            # Typed API client for the backend
-│       └── types/              # Shared TypeScript types
-├── tests/
-│   ├── backend/unit/           # Pytest unit tests (external services mocked)
-│   ├── backend/integration/    # Pytest tests against real Postgres/Redis
-│   ├── frontend/               # Jest tests for the dashboard
-│   ├── e2e/                    # End-to-end tests (future)
-│   └── fixtures/               # Small test inputs
-├── sample_data/                # Synthetic demo documents + expected outputs
-├── scripts/                    # Developer/ops helper scripts
-├── docs/                       # Architecture, schema, setup docs
-├── docker-compose.yml          # Local Postgres (pgvector) + Redis
-├── .env.example                # Environment variable template
+│   │   ├── main.py              # FastAPI app factory + /health
+│   │   ├── api/                 # HTTP route handlers (thin; no business logic)
+│   │   ├── core/                # Settings, logging, exceptions, security
+│   │   ├── db/                  # SQLAlchemy engine, session, base metadata
+│   │   ├── models/              # SQLAlchemy ORM models
+│   │   ├── schemas/             # Pydantic request/response and LLM output schemas
+│   │   ├── services/            # Use-case orchestration (ingestion, extraction, comparison, search)
+│   │   ├── processors/          # File readers: PyMuPDF, Tesseract OCR, Pandas/OpenPyXL
+│   │   ├── validators/          # Deterministic financial validation rules
+│   │   ├── tasks/               # Celery app + background tasks
+│   │   └── utils/               # Small shared helpers
+│   ├── migrations/              # Alembic migrations (planned)
+│   ├── tests/                   # Pytest suite (unit/, integration/)
+│   ├── requirements.txt         # Runtime dependencies
+│   ├── requirements-dev.txt     # Test and lint tools
+│   ├── pytest.ini               # Pytest configuration
+│   └── .env.example             # Backend environment template
+├── frontend/                    # Next.js + TypeScript dashboard (scaffold pending)
+│   ├── public/
+│   └── src/{app,components,hooks,lib/api,types}/
+├── docs/
+│   ├── architecture/            # System architecture and design decisions
+│   ├── database/                # Database schema and ER diagram
+│   └── development-setup.md     # Local setup guide
+├── storage/                     # Local uploaded documents (contents git-ignored)
+├── scripts/                     # Developer/ops helper scripts
+├── sample_data/                 # Synthetic demo documents + expected outputs
+├── tests/                       # Cross-cutting tests: frontend (Jest), e2e, shared fixtures
+├── docker-compose.yml           # Local PostgreSQL (pgvector) + Redis
+├── .env.example                 # Compose + frontend environment template
 └── .gitignore
 ```
 
 ## Quick Start
 
 ```bash
-cp .env.example .env            # then edit the placeholder values
-docker compose up -d            # start PostgreSQL (pgvector) + Redis
+cp .env.example .env                       # then edit the placeholder values
+cp backend/.env.example backend/.env
+docker compose up -d                       # PostgreSQL (pgvector) + Redis
+
+cd backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload --port 8000  # http://localhost:8000/health
 ```
 
-Backend, worker, and frontend start commands are documented in **[docs/development-setup.md](docs/development-setup.md)**. They become usable once the dependency manifests are added in the next phase.
+The full guide, including the worker, frontend, and tests, is in **[docs/development-setup.md](docs/development-setup.md)**.
 
 ## Documentation
 
 | Document | Description |
 |----------|-------------|
-| [docs/architecture.md](docs/architecture.md) | Components, processing pipeline, design decisions, API outline |
-| [docs/database-schema.md](docs/database-schema.md) | Proposed tables, ER diagram, indexes |
+| [docs/architecture/architecture.md](docs/architecture/architecture.md) | Components, processing pipeline, design decisions, API outline |
+| [docs/database/database-schema.md](docs/database/database-schema.md) | Proposed tables, ER diagram, indexes |
 | [docs/development-setup.md](docs/development-setup.md) | Local environment setup, testing, troubleshooting |
 
 ## Security Notes
 
-- Secrets are provided only through environment variables. `.env` is git-ignored.
+- Secrets are provided only through environment variables. Both `.env` files are git-ignored.
+- Uploaded documents in `storage/` are git-ignored.
 - Never put secrets in `NEXT_PUBLIC_*` variables, because those are exposed to the browser.
 - `sample_data/` must contain **synthetic** documents only. Never commit real invoices or personal data.
 
 ## Roadmap
 
-- [x] Phase 0: Project structure, architecture & schema design
+- [x] Phase 0: Project structure, architecture & schema design, `/health` endpoint
 - [ ] Phase 1: Backend foundation (config, DB models, migrations, health endpoint)
 - [ ] Phase 2: Ingestion + text extraction (PyMuPDF, Tesseract, Pandas)
 - [ ] Phase 3: LLM invoice extraction + financial validation

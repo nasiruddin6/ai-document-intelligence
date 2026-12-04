@@ -181,7 +181,7 @@ One structured invoice per document (`document_id` is unique). Header-level fiel
 The line items of an invoice, ordered by `line_number`.
 
 ### `validation_results`
-One row per rule evaluation (see the rule codes in [architecture.md §7](architecture.md#7-financial-validation-rules-initial-set)). The `expected_value`, `actual_value`, and `difference` columns let the dashboard explain *why* a check failed. `line_item_ref` is set for line-level rules.
+One row per rule evaluation (see the rule codes in [architecture.md §7](../architecture/architecture.md#7-financial-validation-rules-initial-set)). The `expected_value`, `actual_value`, and `difference` columns let the dashboard explain *why* a check failed. `line_item_ref` is set for line-level rules.
 
 ### `comparisons` / `comparison_differences`
 A comparison job between two documents. `summary` holds aggregate statistics (fields matched, line items matched, and so on). Each difference is a separate row addressed by a `field_path`, such as `grand_total` or `line_items[3].unit_price`.

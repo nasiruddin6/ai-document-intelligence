@@ -92,12 +92,20 @@ junit.xml
 # -----------------------------------------------------------------------------
 # Application runtime data
 # -----------------------------------------------------------------------------
-# Uploaded documents and processing artifacts (local storage backend)
-storage/
+# Uploaded documents and processing artifacts (local storage backend).
+# The storage/ folder itself is kept via .gitkeep; its contents never are.
+storage/*
+!storage/.gitkeep
 uploads/
 tmp/
 *.log
 logs/
+
+# Generated files (exports, reports, OCR/page renders, caches)
+generated/
+exports/
+reports/
+*.generated.*
 
 # Local database dumps
 *.dump

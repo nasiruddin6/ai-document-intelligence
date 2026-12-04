@@ -1,0 +1,38 @@
+# =============================================================================
+# Backend runtime dependencies
+# -----------------------------------------------------------------------------
+# Version ranges allow compatible minor/patch updates. Pin exact versions
+# (e.g. with pip-tools: pip-compile) before the first deployment.
+# Install:  pip install -r requirements.txt
+# =============================================================================
+
+# --- Web framework / API ---
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+python-multipart>=0.0.9          # multipart/form-data file uploads
+pydantic>=2.8,<3.0
+pydantic-settings>=2.4,<3.0      # typed settings from environment variables
+
+# --- Database (PostgreSQL + pgvector) ---
+SQLAlchemy>=2.0,<2.1
+alembic>=1.13,<2.0
+psycopg[binary]>=3.2,<4.0
+pgvector>=0.3,<1.0
+
+# --- Background jobs ---
+celery>=5.4,<6.0
+redis>=5.0,<7.0
+
+# --- Document processing ---
+PyMuPDF>=1.24,<2.0               # PDF text extraction and page rasterisation
+pytesseract>=0.3.10,<0.4         # Python wrapper; requires the system tesseract binary
+Pillow>=10.4,<12.0               # image loading and preprocessing for OCR
+pandas>=2.2,<3.0
+openpyxl>=3.1,<4.0               # .xlsx
+xlrd>=2.0,<3.0                   # legacy .xls
+
+# --- HTTP client (LLM / embedding API calls) ---
+httpx>=0.27,<1.0
+
+# NOTE: A provider-specific LLM SDK is intentionally not listed yet; it will be
+# added once the LLM provider is chosen.

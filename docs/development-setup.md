@@ -1,6 +1,6 @@
 # Development Setup
 
-> **Status:** The repository currently contains only the project skeleton and documentation. Steps marked **(planned)** depend on dependency manifests (`backend/pyproject.toml`, `frontend/package.json`) that will be added in the next phase.
+> **Status:** The repository contains the project skeleton, documentation, and a minimal FastAPI app with a `/health` endpoint. Steps marked **(planned)** depend on code or manifests (Alembic migrations, the Celery app, `frontend/package.json`) that don't exist yet.
 
 ## 1. Prerequisites
 
@@ -32,16 +32,20 @@ Install extra language packs (for example `tesseract-ocr-deu`) only if you need 
 ```bash
 git clone <repository-url> ai-document-intelligence
 cd ai-document-intelligence
-cp .env.example .env
+cp .env.example .env                    # docker compose + frontend values
+cp backend/.env.example backend/.env    # backend application settings
 ```
 
-Edit `.env` and set at least:
-- `POSTGRES_PASSWORD`, and the matching password inside `DATABASE_URL` / `TEST_DATABASE_URL`
-- `SECRET_KEY` (generate one with `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`)
-- `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY` (needed only for extraction features)
-- `EMBEDDING_*` (needed only for semantic search)
+There are two environment files:
 
-`.env` is git-ignored. **Never commit it.**
+| File | Used by | Set at least |
+|------|---------|--------------|
+| `.env` (root) | `docker compose` | `POSTGRES_PASSWORD` |
+| `backend/.env` | FastAPI and Celery | The same password inside `DATABASE_URL` / `TEST_DATABASE_URL`; `SECRET_KEY`; `LLM_*` (extraction); `EMBEDDING_*` (semantic search) |
+
+Generate a `SECRET_KEY` with `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`.
+
+Both `.env` files are git-ignored. **Never commit them.**
 
 ## 3. Start Infrastructure (PostgreSQL + Redis)
 
@@ -61,21 +65,21 @@ Create the test database (used by integration tests):
 docker exec -it doc-intel-postgres psql -U doc_intel -d doc_intel -c "CREATE DATABASE doc_intel_test;"
 ```
 
-## 4. Backend (planned)
+## 4. Backend
 
 ```bash
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install --upgrade pip
-pip install -e ".[dev]"              # (planned) requires backend/pyproject.toml
+pip install -r requirements-dev.txt  # runtime + test/lint tools
 
-alembic upgrade head                 # (planned) apply database migrations
-uvicorn app.main:app --reload --port 8000   # (planned)
+alembic upgrade head                 # (planned) once migrations exist
+uvicorn app.main:app --reload --port 8000
 ```
 
 When the backend is running:
-- API: http://localhost:8000/api/v1
+- Health check: http://localhost:8000/health
 - OpenAPI docs: http://localhost:8000/docs
 
 ## 5. Celery Worker (planned)
@@ -83,7 +87,7 @@ When the backend is running:
 Run the worker in a separate terminal with the virtualenv activated:
 ```bash
 cd backend
-celery -A app.workers.celery_app worker --loglevel=INFO   # (planned)
+celery -A app.tasks.celery_app worker --loglevel=INFO   # (planned)
 ```
 
 ## 6. Frontend (planned)
@@ -94,16 +98,17 @@ npm install                          # (planned) requires frontend/package.json
 npm run dev                          # http://localhost:3000
 ```
 
-The frontend reads `NEXT_PUBLIC_API_BASE_URL`. Expose it to Next.js through `frontend/.env.local`, or load it from the root `.env` as decided during implementation.
+The frontend reads `NEXT_PUBLIC_API_BASE_URL`. Copy it from the root `.env.example` into `frontend/.env.local`.
 
-## 7. Running Tests (planned)
+## 7. Running Tests
 
 ```bash
-# Backend (from repo root, virtualenv active)
-pytest tests/backend/unit
-pytest tests/backend/integration     # requires docker compose services
+# Backend (from backend/, virtualenv active; settings in backend/pytest.ini)
+pytest                               # all backend tests
+pytest tests/unit                    # (planned) unit tests
+pytest tests/integration             # (planned) requires docker compose services
 
-# Frontend
+# Frontend (planned)
 cd frontend && npm test              # Jest
 ```
 
@@ -134,4 +139,4 @@ Test conventions:
 | `TesseractNotFoundError` | Set `TESSERACT_CMD` to the binary path (`which tesseract`) |
 | `type "vector" does not exist` | Run `CREATE EXTENSION vector;`, or make sure you use the `pgvector/pgvector` image |
 | Port 5432 / 6379 already in use | Stop the local service or change `POSTGRES_PORT` / the compose port mapping |
-| `POSTGRES_PASSWORD` compose error | Create `.env` from `.env.example` first |
+| `POSTGRES_PASSWORD` compose error | Create the root `.env` from `.env.example` first |

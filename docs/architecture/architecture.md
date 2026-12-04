@@ -115,23 +115,29 @@ sequenceDiagram
 
 ```
 backend/app/
-├── api/v1/endpoints/   HTTP layer: routing, request/response models, status codes. No business logic.
+├── main.py             App factory: creates the FastAPI app and registers routers.
+├── api/                HTTP layer: routing, status codes, dependency injection. No business logic.
+│   ├── health.py       GET /health liveness probe
+│   └── v1/endpoints/   Versioned resource routes (/api/v1/...)
 ├── schemas/            Pydantic models (API contracts and LLM output schemas).
-├── services/           Business logic, organised by domain:
-│   ├── ingestion/      File validation, storage, type detection, parser dispatch
-│   ├── ocr/            PyMuPDF text extraction and Tesseract OCR
+├── services/           Use-case orchestration, organised by domain:
+│   ├── ingestion/      Upload handling, storage, choosing a processor, pipeline orchestration
 │   ├── extraction/     LLM client abstraction, prompts, structured output parsing
-│   ├── validation/     Financial rule engine (totals, tax, line items)
 │   ├── comparison/     PDF↔PDF and PDF↔Excel matching and diffing
 │   └── search/         Keyword (tsvector) and semantic (pgvector) search, hybrid ranking
+├── processors/         File-type readers that turn raw files into text/tables:
+│                       PyMuPDF (PDF), Tesseract (images, scanned pages), Pandas/OpenPyXL (XLSX/XLS/CSV)
+├── validators/         Deterministic financial rule engine (line totals, subtotal, tax, grand total)
+├── tasks/              Celery app and task definitions (thin wrappers around services).
 ├── models/             SQLAlchemy ORM models.
 ├── db/                 Engine, session management, base metadata.
-├── workers/            Celery app and task definitions (thin wrappers around services).
 ├── core/               Settings (pydantic-settings), logging, exceptions, security.
 └── utils/              Small, dependency-free helpers.
+
+backend/tests/          Pytest suite (unit/ and integration/).
 ```
 
-**Dependency rule:** `api → services → models/db`. Workers call services. Services never import from `api`. This keeps business logic testable without HTTP or Celery.
+**Dependency rule:** `api → services → processors / validators / models`. Celery tasks call services. Services never import from `api`. This keeps business logic testable without HTTP or Celery.
 
 ## 5. Key Design Decisions
 
@@ -185,7 +191,7 @@ All amount comparisons use the configurable `VALIDATION_AMOUNT_TOLERANCE`.
 - **Security:** File type checked by extension *and* magic bytes. Enforced size limit. Stored filenames are server-generated (no user-supplied paths). Secrets come only from environment variables. CORS is restricted.
 - **Observability:** Structured (JSON) logging with request and task correlation IDs. Processing jobs are recorded in the `processing_jobs` table.
 - **Error handling:** Failed tasks retry with backoff. Permanent failures set the document to `failed` and store the error message.
-- **Testing:** Unit tests mock the OCR and LLM boundaries. Integration tests run against real PostgreSQL and Redis. See [development-setup.md](development-setup.md).
+- **Testing:** Unit tests mock the OCR and LLM boundaries. Integration tests run against real PostgreSQL and Redis. See [development-setup.md](../development-setup.md).
 
 ## 9. Open Questions
 
