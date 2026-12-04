@@ -40,18 +40,6 @@ def upload_settings(integration_settings: Settings, tmp_path: Path) -> Settings:
     )
 
 
-def _truncate(database: Database) -> None:
-    with database.engine.begin() as connection:
-        connection.execute(text("TRUNCATE documents CASCADE"))
-
-
-@pytest.fixture
-def clean_db(database: Database) -> Iterator[None]:
-    _truncate(database)
-    yield
-    _truncate(database)
-
-
 @pytest.fixture
 def api(upload_settings: Settings, clean_db: None) -> Iterator[TestClient]:
     with TestClient(create_app(upload_settings), raise_server_exceptions=False) as client:
@@ -102,6 +90,7 @@ def test_each_supported_type_is_stored(
     assert detail["mime_type"] == canonical_mime  # never the client's value
     assert detail["processing_status"] == "uploaded"
     assert [h["operation"] for h in detail["processing_history"]] == ["upload"]
+    assert detail["page_count"] is None and detail["file_metadata"] is None  # not extracted yet
     assert detail["processing_history"][0]["status"] == "succeeded"
     assert "stored_filename" not in detail
 

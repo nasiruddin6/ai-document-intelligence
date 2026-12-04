@@ -113,6 +113,11 @@ class Settings(BaseSettings):
     ocr_languages: str = "eng"
     ocr_dpi: int = Field(default=300, ge=72)
     pdf_text_min_chars: int = Field(default=50, ge=0)
+    pdf_page_batch_size: int = Field(default=50, ge=1, le=1000)
+    pdf_max_pages: int = Field(default=5000, ge=1)
+    # A low-text page whose images cover at least this share of the page is
+    # treated as scanned and queued for OCR.
+    pdf_scanned_image_coverage: float = Field(default=0.25, gt=0, le=1)
 
     # --- Financial validation ---
     validation_amount_tolerance: float = Field(default=0.01, ge=0)

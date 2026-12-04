@@ -33,6 +33,15 @@ class ExtractionMethod(StrEnum):
     SPREADSHEET = "spreadsheet"  # Pandas / OpenPyXL (one "page" per sheet)
 
 
+class PageKind(StrEnum):
+    """What the native-text pass found on a page."""
+
+    TEXT = "text"  # usable text layer
+    EMPTY = "empty"  # no text and nothing to OCR
+    NEEDS_OCR = "needs_ocr"  # scanned/image page: queue for OCR
+    FAILED = "failed"  # this page could not be read (the rest of the document still is)
+
+
 class Severity(StrEnum):
     INFO = "info"
     WARNING = "warning"

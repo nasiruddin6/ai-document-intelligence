@@ -15,12 +15,13 @@ from sqlalchemy import (
     Numeric,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, CreatedAtMixin, UUIDPrimaryKeyMixin, str_enum
-from app.models.enums import ExtractionMethod
+from app.models.enums import ExtractionMethod, PageKind
 
 if TYPE_CHECKING:
     from app.models.document import Document
@@ -41,6 +42,12 @@ class ExtractedText(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     extracted_content: Mapped[str] = mapped_column(Text)
     extraction_method: Mapped[ExtractionMethod] = mapped_column(
         str_enum(ExtractionMethod, "extraction_method")
+    )
+    page_kind: Mapped[PageKind] = mapped_column(
+        str_enum(PageKind, "page_kind"),
+        default=PageKind.TEXT,
+        server_default=PageKind.TEXT.value,
+        comment="text | empty | needs_ocr | failed",
     )
     ocr_confidence: Mapped[Decimal | None] = mapped_column(
         Numeric(5, 2), comment="Tesseract mean confidence 0-100; NULL unless OCR"
@@ -63,6 +70,13 @@ class ExtractedText(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
             name="ocr_confidence_range",
         ),
         Index("ix_extracted_texts_search_vector", "search_vector", postgresql_using="gin"),
+        # OCR work queue: pages whose native text pass found a scan.
+        Index(
+            "ix_extracted_texts_needs_ocr",
+            "document_id",
+            "page_number",
+            postgresql_where=text("page_kind = 'needs_ocr'"),
+        ),
     )
 
     def __repr__(self) -> str:

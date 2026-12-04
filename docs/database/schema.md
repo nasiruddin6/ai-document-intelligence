@@ -1,6 +1,6 @@
 # Database Schema
 
-> **Status:** Implemented. Models are in `backend/app/models/`. Migration `ee91c3292a05` creates the tables and builds on the baseline `482723fcc0a1` (`pg_trgm`).
+> **Status:** Implemented. Models are in `backend/app/models/`. Migration `ee91c3292a05` creates the tables and builds on the baseline `482723fcc0a1` (`pg_trgm`). Migration `398b71fb0dd7` adds the PDF-extraction fields (`documents.page_count`, `documents.file_metadata`, `extracted_texts.page_kind`).
 > Planned tables that don't exist yet (document comparisons, embedding chunks) are described in [database-schema.md](database-schema.md).
 
 **Engine:** PostgreSQL 16 · **ORM:** SQLAlchemy 2.x (typed `Mapped[...]` models) · **Migrations:** Alembic
@@ -25,6 +25,8 @@ erDiagram
         bigint file_size "> 0"
         char64 file_hash UK "sha-256 hex"
         varchar processing_status "uploaded|queued|processing|completed|failed"
+        int page_count ">= 0, nullable"
+        jsonb file_metadata "nullable"
         timestamptz uploaded_at
         timestamptz processed_at "nullable"
         timestamptz updated_at
@@ -35,6 +37,7 @@ erDiagram
         int page_number ">= 1"
         text extracted_content
         varchar extraction_method "native_text|ocr|spreadsheet"
+        varchar page_kind "text|empty|needs_ocr|failed"
         numeric ocr_confidence "0-100, nullable"
         tsvector search_vector "generated"
         timestamptz created_at
@@ -167,8 +170,8 @@ No column anywhere is a float. A schema test enforces this.
 
 | Table | Rule |
 |---|---|
-| `documents` | `file_hash` unique (deduplication) and 64 lower-case hex characters. `stored_filename` unique. `file_size > 0`. Valid `file_type` / `processing_status`. |
-| `extracted_texts` | `page_number >= 1`. `ocr_confidence` between 0 and 100. Unique `(document_id, page_number, extraction_method)`. |
+| `documents` | `file_hash` unique (deduplication) and 64 lower-case hex characters. `stored_filename` unique. `file_size > 0`. `page_count` is NULL or `>= 0`. Valid `file_type` / `processing_status`. |
+| `extracted_texts` | `page_number >= 1`. `ocr_confidence` between 0 and 100. Valid `page_kind`. Unique `(document_id, page_number, extraction_method)`. |
 | `invoices` | `currency` matches `^[A-Z]{3}$`. `confidence_score` between 0 and 1. Unique `(document_id, invoice_number)`. |
 | `invoice_line_items` | `line_number >= 1`. Unique `(invoice_id, line_number)`. |
 | `validation_errors` | `resolved = (resolved_at IS NOT NULL)`: the flag and the timestamp can't disagree. |
@@ -186,6 +189,7 @@ PostgreSQL does not index foreign-key columns automatically. Every foreign key h
 | `ix_documents_processing_status_uploaded_at` | Dashboard: filter by status, newest first |
 | `ix_documents_uploaded_at` | Dashboard: all documents, newest first |
 | `uq_extracted_texts_document_id_page_number_extraction_method` | Page lookup; also covers the `document_id` foreign key |
+| `ix_extracted_texts_needs_ocr` (partial: `WHERE page_kind = 'needs_ocr'`) | OCR work queue: scanned pages waiting for the OCR stage |
 | `ix_extracted_texts_search_vector` (GIN) | Keyword (full-text) search with stemming: "invoice" matches "invoices" |
 | `uq_invoices_document_id_invoice_number` | Duplicate guard; also covers the `document_id` foreign key |
 | `ix_invoices_invoice_number`, `ix_invoices_invoice_date` | Exact lookup and date-range filters |

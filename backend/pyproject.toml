@@ -43,5 +43,11 @@ disallow_incomplete_defs = false
 disallow_untyped_calls = false
 
 [[tool.mypy.overrides]]
+# Processors wrap C libraries without type hints (PyMuPDF, ...). Calls into
+# them are allowed; everything else in these modules stays strictly typed.
+module = ["app.processors.*"]
+disallow_untyped_calls = false
+
+[[tool.mypy.overrides]]
 module = ["openpyxl", "openpyxl.*"]
 ignore_missing_imports = true

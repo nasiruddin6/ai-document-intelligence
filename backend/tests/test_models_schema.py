@@ -96,7 +96,7 @@ def test_all_timestamps_are_timezone_aware() -> None:
 
 def test_enum_columns_are_varchar_with_check_constraint() -> None:
     enum_columns = [(t, c) for t, c in _all_columns() if isinstance(t.c[c].type, Enum)]
-    assert len(enum_columns) == 6
+    assert len(enum_columns) == 7
     for table, name in enum_columns:
         enum_type = table.c[name].type
         assert isinstance(enum_type, Enum)

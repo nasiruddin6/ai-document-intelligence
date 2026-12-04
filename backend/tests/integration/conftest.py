@@ -125,3 +125,16 @@ def db_session(database: Database) -> Iterator[Session]:
         session.close()
         transaction.rollback()
         connection.close()
+
+
+@pytest.fixture
+def clean_db(database: Database) -> Iterator[None]:
+    """Empty all document data before and after a test that commits."""
+
+    def truncate() -> None:
+        with database.engine.begin() as connection:
+            connection.execute(text("TRUNCATE documents CASCADE"))
+
+    truncate()
+    yield
+    truncate()

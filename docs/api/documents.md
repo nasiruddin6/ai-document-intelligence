@@ -82,6 +82,6 @@ Paginated list, newest first by default.
 
 ## `GET /documents/{document_id}`
 
-One document plus its processing history. Returns `404 not_found` for an unknown id and `422` for an id that isn't a UUID.
+One document plus its processing history. After PDF text extraction has run, `page_count` and `file_metadata` are filled (see [PDF processing](../processing/pdf-extraction.md)); before that they are `null`. Returns `404 not_found` for an unknown id and `422` for an id that isn't a UUID.
 
 The internal `stored_filename` is never returned by any endpoint.

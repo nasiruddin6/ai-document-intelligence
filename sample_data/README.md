@@ -7,6 +7,7 @@ Synthetic documents for demos, manual testing, and evaluating extraction accurac
 | `invoices/pdf/` | Synthetic invoice PDFs, both text-based and scanned |
 | `invoices/images/` | Synthetic invoice images (JPG, PNG, TIFF) for OCR |
 | `spreadsheets/` | XLSX, XLS, and CSV files, including counterparts of the PDFs for comparison |
+| `pdf-tests/` | One PDF per extraction scenario: digital, scanned, empty, mixed, password-protected (`test123`), corrupted, 1000 pages. Regenerate with `cd backend && python -m tests.pdf_samples ../sample_data/pdf-tests` |
 | `expected/` | Hand-verified expected extraction results (JSON) for each sample |
 
 **Rules**

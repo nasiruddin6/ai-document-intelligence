@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     CHAR,
@@ -11,10 +11,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     Index,
+    Integer,
     String,
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, UUIDPrimaryKeyMixin, str_enum
@@ -47,6 +49,10 @@ class Document(UUIDPrimaryKeyMixin, Base):
         DateTime(timezone=True), server_default=func.now()
     )
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Filled by text extraction: page/sheet count and format metadata
+    # (PDF title, author, dates, encryption, content profile, ...).
+    page_count: Mapped[int | None] = mapped_column(Integer)
+    file_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -77,6 +83,7 @@ class Document(UUIDPrimaryKeyMixin, Base):
         UniqueConstraint("stored_filename"),
         CheckConstraint("file_size > 0", name="file_size_positive"),
         CheckConstraint("file_hash ~ '^[0-9a-f]{64}$'", name="file_hash_sha256_hex"),
+        CheckConstraint("page_count IS NULL OR page_count >= 0", name="page_count_non_negative"),
         # Dashboard listing: filter by status, newest first.
         Index("ix_documents_processing_status_uploaded_at", "processing_status", "uploaded_at"),
         Index("ix_documents_uploaded_at", "uploaded_at"),

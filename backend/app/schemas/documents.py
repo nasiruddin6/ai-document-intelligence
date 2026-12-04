@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -41,6 +42,10 @@ class DocumentRead(BaseModel):
 
 
 class DocumentDetail(DocumentRead):
+    page_count: int | None = Field(description="Pages (PDF) once text extraction has run")
+    file_metadata: dict[str, Any] | None = Field(
+        description="Extraction facts: PDF metadata, content profile, page counts by kind"
+    )
     processing_history: list[ProcessingHistoryRead]
 
 
