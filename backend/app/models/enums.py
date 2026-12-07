@@ -16,11 +16,20 @@ class FileType(StrEnum):
 
 
 class ProcessingStatus(StrEnum):
-    """Lifecycle of a document through the pipeline."""
+    """Lifecycle of a document through the pipeline.
+
+    ``uploaded`` -> ``queued`` -> ``processing`` -> ``extracted`` (text is
+    stored and looks fine) or ``review_required`` (text is stored but a person
+    should check it: low OCR confidence, unreadable pages, invalid cells) or
+    ``failed``. ``completed`` is set by the later stages (invoice extraction,
+    validation) once the whole document is done.
+    """
 
     UPLOADED = "uploaded"
     QUEUED = "queued"
     PROCESSING = "processing"
+    EXTRACTED = "extracted"
+    REVIEW_REQUIRED = "review_required"
     COMPLETED = "completed"
     FAILED = "failed"
 
@@ -52,6 +61,7 @@ class ProcessingOperation(StrEnum):
     """Pipeline steps recorded in the processing history."""
 
     UPLOAD = "upload"
+    PIPELINE = "pipeline"  # one row per processing attempt (wraps the steps below)
     TEXT_EXTRACTION = "text_extraction"
     OCR = "ocr"
     INVOICE_EXTRACTION = "invoice_extraction"

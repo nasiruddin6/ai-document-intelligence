@@ -98,6 +98,9 @@ class MergedRange:
 
 RawRow = tuple[int, list[Cell | None]]
 
+# Always added for .xls files: informational, not a data problem.
+LEGACY_XLS_NOTE = "Legacy .xls: formula results are read as stored; formulas are never evaluated."
+
 
 class SheetSource(ABC):
     def __init__(self, index: int, name: str, state: str = "visible") -> None:
@@ -271,9 +274,7 @@ class XlsWorkbook(WorkbookSource):
         except (*_PARSE_ERRORS, xlrd.compdoc.CompDocError, ArithmeticError) as exc:
             raise CorruptedSpreadsheetError("The file is not a readable .xls workbook.") from exc
         self.metadata["epoch"] = "1904" if self._book.datemode else "1900"
-        self.warnings.append(
-            "Legacy .xls: formula results are read as stored; formulas are never evaluated."
-        )
+        self.warnings.append(LEGACY_XLS_NOTE)
         for index, name in enumerate(self._book.sheet_names(), start=1):
             self.sheets.append(XlsSheet(self._book, index, name))
 

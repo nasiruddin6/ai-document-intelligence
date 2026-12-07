@@ -39,12 +39,22 @@ class DocumentRead(BaseModel):
     uploaded_at: datetime
     processed_at: datetime | None
     updated_at: datetime
+    processing_attempts: int = Field(description="How many times processing was started")
+    last_error_code: str | None = Field(description="Code of the last failure, if any")
+    last_error_retryable: bool | None = Field(
+        description="True if the last failure was temporary and will be retried"
+    )
 
 
 class DocumentDetail(DocumentRead):
-    page_count: int | None = Field(description="Pages (PDF) once text extraction has run")
+    page_count: int | None = Field(
+        description="Pages (PDF, image frames) or sheets (spreadsheet) once processed"
+    )
     file_metadata: dict[str, Any] | None = Field(
-        description="Extraction facts: PDF metadata, content profile, page counts by kind"
+        description=(
+            "Extraction facts: PDF metadata, page counts by kind, OCR quality, "
+            "spreadsheet columns, and the pipeline outcome (review reasons, steps)"
+        )
     )
     processing_history: list[ProcessingHistoryRead]
 
@@ -92,3 +102,62 @@ class UploadSummary(BaseModel):
 class UploadResponse(BaseModel):
     summary: UploadSummary
     results: list[UploadResult]
+
+
+# --- Processing pipeline -------------------------------------------------------------
+
+
+class ProcessRequest(BaseModel):
+    document_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+    reprocess: bool = Field(
+        default=False,
+        description="Also re-run documents that already finished (extracted, "
+        "review_required) or failed for good",
+    )
+
+
+class ProcessQueueResult(BaseModel):
+    document_id: uuid.UUID
+    queued: bool
+    status: ProcessingStatus | None = Field(description="Status now (None: unknown id)")
+    reason: str | None = Field(
+        default=None,
+        description="Why it was not queued: not_found, already_processing, "
+        "already_processed, retries_exhausted, not_retryable",
+        examples=["already_processed"],
+    )
+
+
+class ProcessResponse(BaseModel):
+    queued: int
+    results: list[ProcessQueueResult]
+
+
+class ContentSegmentRead(BaseModel):
+    source: dict[str, Any] = Field(
+        description='Where the text came from: {"page": 2} or {"sheet_index": 1, "sheet_name": ...}'
+    )
+    method: str = Field(examples=["native_text", "ocr", "spreadsheet"])
+    page_kind: str
+    text: str
+    ocr_confidence: float | None = None
+
+
+class ContentRowRead(BaseModel):
+    sheet_index: int
+    sheet_name: str
+    row_number: int = Field(description="Row number in the original sheet (1-based)")
+    cells: dict[str, Any]
+
+
+class DocumentContentRead(BaseModel):
+    document_id: uuid.UUID
+    file_type: FileType
+    status: ProcessingStatus
+    page_count: int | None
+    segments: list[ContentSegmentRead]
+    text: str = Field(description="All segments joined, each under a page/sheet heading")
+    rows: list[ContentRowRead] | None = Field(
+        default=None, description="Spreadsheet rows (only with include_rows=true)"
+    )
+    rows_total: int | None = None

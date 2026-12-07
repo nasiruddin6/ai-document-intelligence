@@ -69,7 +69,7 @@ Paginated list, newest first by default.
 |---|---|---|
 | `page` | `1` | 1-based |
 | `page_size` | `20` | 1–100 |
-| `status` | `uploaded` | `uploaded`, `queued`, `processing`, `completed`, `failed` |
+| `status` | `uploaded` | `uploaded`, `queued`, `processing`, `extracted`, `review_required`, `completed`, `failed` |
 | `file_type` | `pdf` | `pdf`, `jpg`, `png`, `tiff`, `xlsx`, `xls`, `csv` |
 | `q` | `invoice` | Case-insensitive search in the original filename. `%` and `_` are literal. |
 | `uploaded_from` / `uploaded_to` | `2026-12-01T00:00:00Z` | `from` is inclusive, `to` is exclusive |
@@ -82,6 +82,55 @@ Paginated list, newest first by default.
 
 ## `GET /documents/{document_id}`
 
-One document plus its processing history. After PDF text extraction has run, `page_count` and `file_metadata` are filled (see [PDF processing](../processing/pdf-extraction.md)); before that they are `null`. Returns `404 not_found` for an unknown id and `422` for an id that isn't a UUID.
+One document plus its processing history. After processing, `page_count` (pages, frames or sheets) and `file_metadata` are filled; before that they are `null`. `file_metadata.pipeline` holds the outcome, the steps and any `review_reasons` (see [the pipeline](../processing/pipeline.md)). List and detail also return `processing_attempts`, `last_error_code` and `last_error_retryable`. Returns `404 not_found` for an unknown id and `422` for an id that isn't a UUID.
 
 The internal `stored_filename` is never returned by any endpoint.
+
+## `POST /documents/process`
+
+Queue documents for the [unified pipeline](../processing/pipeline.md). The response comes back at once with `202`, and processing runs after it as a background task. Every format is accepted.
+
+```json
+{"document_ids": ["<uuid>", "<uuid>"], "reprocess": false}
+```
+
+1–100 ids. `reprocess: true` also re-queues documents that already finished (`extracted`, `review_required`) or failed for good, and resets their attempt counter.
+
+```json
+{"queued": 1,
+ "results": [
+   {"document_id": "…", "queued": true,  "status": "queued", "reason": null},
+   {"document_id": "…", "queued": false, "status": "extracted", "reason": "already_processed"}]}
+```
+
+| `reason` | Meaning |
+|---|---|
+| `not_found` | Unknown id |
+| `already_processing` | A worker is processing it right now |
+| `already_processed` | Finished (`extracted`, `review_required`, `completed`). Use `reprocess` to run it again |
+| `retries_exhausted` | Failed with a temporary error `PIPELINE_MAX_ATTEMPTS` times |
+| `not_retryable` | Failed with a permanent error (corrupted, password-protected, …) |
+
+Then poll `GET /documents/{id}` until `processing_status` is `extracted`, `review_required` or `failed`.
+
+## `GET /documents/{document_id}/content`
+
+The extracted content in one normalised shape for every format: one segment per page or sheet, each with its source.
+
+| Query parameter | Default | Notes |
+|---|---|---|
+| `include_rows` | `false` | Also return spreadsheet rows (structured data) |
+| `row_limit` | `1000` | 1–10 000 rows |
+
+```json
+{"document_id": "…", "file_type": "csv", "status": "extracted", "page_count": 1,
+ "segments": [{"source": {"sheet_index": 1, "sheet_name": "expenses"}, "method": "spreadsheet",
+               "page_kind": "text", "text": "Sheet: expenses\n…", "ocr_confidence": null}],
+ "text": "--- Sheet 1: expenses ---\n…",
+ "rows": [{"sheet_index": 1, "sheet_name": "expenses", "row_number": 2,
+           "cells": {"date": "2026-11-01", "amount": 45.5}}],
+ "rows_total": 3}
+```
+
+For a PDF or image, the source is `{"page": N}` and `method` is `native_text` or `ocr`. Returns `404` for an unknown id.
+

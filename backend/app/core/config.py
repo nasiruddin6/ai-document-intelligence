@@ -138,6 +138,13 @@ class Settings(BaseSettings):
     spreadsheet_max_text_chars: int = Field(default=200_000, ge=1000, le=900_000)
     # How to read ambiguous dates such as 01/02/2026 (true = 1 February).
     spreadsheet_date_dayfirst: bool = True
+    # Unified pipeline: a failed attempt with a temporary cause (OCR engine
+    # missing or timed out, storage or database hiccup) may be retried until
+    # this many attempts were made.
+    pipeline_max_attempts: int = Field(default=3, ge=1, le=20)
+    # A document left in "processing" longer than this (worker crashed) may
+    # be claimed again.
+    pipeline_stale_after_seconds: int = Field(default=3600, ge=60)
 
     # --- Financial validation ---
     validation_amount_tolerance: float = Field(default=0.01, ge=0)

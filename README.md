@@ -2,7 +2,7 @@
 
 A system for ingesting financial documents, extracting invoice data with OCR and an LLM, validating the calculations, comparing documents, and searching them by keyword or meaning. It provides a FastAPI backend and a Next.js dashboard.
 
-> **Project status: 🚧 Phase 0 — Foundation.** The repository contains the folder structure, the architecture and database design, and a configured FastAPI backend (typed settings, logging, error handling, PostgreSQL + Alembic, liveness and readiness checks, core database schema, document upload API, PDF text extraction engine, OCR engine, spreadsheet engine, 585 passing tests). Document-processing features are **not implemented yet**.
+> **Project status: 🚧 Phase 0 — Foundation.** The repository contains the folder structure, the architecture and database design, and a configured FastAPI backend (typed settings, logging, error handling, PostgreSQL + Alembic, liveness and readiness checks, core database schema, document upload API, PDF text extraction engine, OCR engine, spreadsheet engine, unified processing pipeline, 647 passing tests). LLM invoice extraction, validation, comparison, search and the dashboard are **not implemented yet**.
 
 ---
 
@@ -115,6 +115,7 @@ The full guide, including the worker, frontend, and tests, is in **[docs/develop
 | [docs/processing/pdf-extraction.md](docs/processing/pdf-extraction.md) | PDF engine: page classification, batching, OCR hand-off, manual run |
 | [docs/processing/ocr.md](docs/processing/ocr.md) | OCR engine: quality checks, preprocessing, confidence, errors, manual run |
 | [docs/processing/spreadsheets.md](docs/processing/spreadsheets.md) | Spreadsheet engine: XLSX/XLS/CSV, normalisation rules, formula safety, storage |
+| [docs/processing/pipeline.md](docs/processing/pipeline.md) | Unified pipeline: one interface for all formats, statuses, review reasons, retries, no double processing |
 | [docs/development-setup.md](docs/development-setup.md) | Local environment setup, testing, troubleshooting |
 
 ## Security Notes
@@ -134,6 +135,7 @@ The full guide, including the worker, frontend, and tests, is in **[docs/develop
 - [x] Phase 5: PDF processing (PyMuPDF, page batches, scanned/empty/corrupted/password detection, metadata)
 - [x] Phase 6: OCR engine (Tesseract, image quality checks, preprocessing, multi-frame TIFF, scanned PDF pages)
 - [x] Phase 7: Spreadsheet engine (XLSX/XLS/CSV, multi-sheet, merged cells, dates/currency, encodings, structured rows)
+- [x] Phase 8: Unified processing pipeline (one interface, content-based routing, statuses, retries, atomic claim, normalised content API)
 - [ ] Phase 2: Ingestion + text extraction (PyMuPDF, Tesseract, Pandas)
 - [ ] Phase 3: LLM invoice extraction + financial validation
 - [ ] Phase 4: Document comparison (PDF↔PDF, PDF↔Excel)

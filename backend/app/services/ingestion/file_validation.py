@@ -301,3 +301,48 @@ _CHECKERS = {
     FileType.XLS: _check_xls,
     FileType.CSV: _check_csv,
 }
+
+
+# --- Type detection (processing pipeline) ----------------------------------------------
+_BINARY_NOT_TEXT = (b"MZ", b"\x7fELF", b"GIF8")  # mostly-ASCII headers of binary formats
+
+
+def detect_file_type(path: Path) -> FileType | None:
+    """Guess a stored file's type from its content alone (never from its name).
+
+    Used by the processing pipeline to confirm that a document's recorded
+    type matches its bytes before choosing a processor. Returns ``None`` for
+    content that is none of the supported formats. CSV is any text without
+    NUL bytes (or UTF-16/32 text with a byte-order mark).
+    """
+    with path.open("rb") as handle:
+        head = handle.read(HEAD_BYTES)
+    if b"%PDF-" in head[:1024]:
+        return FileType.PDF
+    if head.startswith(_PNG_MAGIC):
+        return FileType.PNG
+    if head.startswith(_JPEG_MAGIC):
+        return FileType.JPG
+    if head.startswith(_TIFF_MAGICS):
+        return FileType.TIFF
+    if head.startswith(_OLE2_MAGIC):
+        return FileType.XLS
+    if head.startswith(_ZIP_MAGIC):
+        try:
+            with zipfile.ZipFile(path) as archive:
+                names = set(archive.namelist())
+        except (zipfile.BadZipFile, OSError, ValueError):
+            return None
+        return FileType.XLSX if "xl/workbook.xml" in names else None
+    if any(head.startswith(bom) for bom, _ in _UNICODE_BOMS):
+        return FileType.CSV
+    if not head or b"\x00" in head or head.startswith(_BINARY_NOT_TEXT):
+        return None
+    sample = head if len(head) < HEAD_BYTES else head[: head.rfind(b"\n") + 1] or head
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            sample.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+        return FileType.CSV
+    return None

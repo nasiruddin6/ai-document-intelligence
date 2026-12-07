@@ -1,6 +1,6 @@
 # Database Schema
 
-> **Status:** Implemented. Models are in `backend/app/models/`. Migration `ee91c3292a05` creates the tables and builds on the baseline `482723fcc0a1` (`pg_trgm`). Migration `398b71fb0dd7` adds the PDF-extraction fields (`documents.page_count`, `documents.file_metadata`, `extracted_texts.page_kind`). Migration `02d92312381a` adds the `spreadsheet_rows` table (structured spreadsheet data).
+> **Status:** Implemented. Models are in `backend/app/models/`. Migration `ee91c3292a05` creates the tables and builds on the baseline `482723fcc0a1` (`pg_trgm`). Migration `398b71fb0dd7` adds the PDF-extraction fields (`documents.page_count`, `documents.file_metadata`, `extracted_texts.page_kind`). Migration `02d92312381a` adds the `spreadsheet_rows` table (structured spreadsheet data). Migration `7dfcf9efb0f2` adds the pipeline statuses (`extracted`, `review_required`), the `pipeline` history operation and the attempt / last-error columns on `documents`.
 > Planned tables that don't exist yet (document comparisons, embedding chunks) are described in [database-schema.md](database-schema.md).
 
 **Engine:** PostgreSQL 16 · **ORM:** SQLAlchemy 2.x (typed `Mapped[...]` models) · **Migrations:** Alembic
@@ -25,11 +25,15 @@ erDiagram
         varchar mime_type
         bigint file_size "> 0"
         char64 file_hash UK "sha-256 hex"
-        varchar processing_status "uploaded|queued|processing|completed|failed"
+        varchar processing_status "uploaded|queued|processing|extracted|review_required|completed|failed"
         int page_count ">= 0, nullable"
         jsonb file_metadata "nullable"
         timestamptz uploaded_at
         timestamptz processed_at "nullable"
+        int processing_attempts ">= 0"
+        timestamptz processing_started_at "nullable"
+        varchar last_error_code "nullable"
+        bool last_error_retryable "nullable"
         timestamptz updated_at
     }
     extracted_texts {
@@ -90,7 +94,7 @@ erDiagram
     processing_history {
         uuid id PK
         uuid document_id FK
-        varchar operation
+        varchar operation "upload|pipeline|text_extraction|ocr|invoice_extraction|validation|embedding|comparison"
         varchar status "started|succeeded|failed"
         timestamptz started_at
         timestamptz completed_at
@@ -181,7 +185,7 @@ No column anywhere is a float. A schema test enforces this.
 
 | Table | Rule |
 |---|---|
-| `documents` | `file_hash` unique (deduplication) and 64 lower-case hex characters. `stored_filename` unique. `file_size > 0`. `page_count` is NULL or `>= 0`. Valid `file_type` / `processing_status`. |
+| `documents` | `file_hash` unique (deduplication) and 64 lower-case hex characters. `stored_filename` unique. `file_size > 0`. `page_count` is NULL or `>= 0`. `processing_attempts >= 0`. Valid `file_type` / `processing_status`. |
 | `extracted_texts` | `page_number >= 1`. `ocr_confidence` between 0 and 100. Valid `page_kind`. Unique `(document_id, page_number, extraction_method)`. |
 | `invoices` | `currency` matches `^[A-Z]{3}$`. `confidence_score` between 0 and 1. Unique `(document_id, invoice_number)`. |
 | `invoice_line_items` | `line_number >= 1`. Unique `(invoice_id, line_number)`. |

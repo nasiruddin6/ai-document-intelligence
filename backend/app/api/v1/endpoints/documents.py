@@ -1,4 +1,4 @@
-"""Document endpoints: upload, list, detail."""
+"""Document endpoints: upload, list, detail, processing, extracted content."""
 
 from __future__ import annotations
 
@@ -6,7 +6,17 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
@@ -14,9 +24,15 @@ from app.core.exceptions import AppError
 from app.db.session import get_db
 from app.models import FileType, ProcessingStatus
 from app.schemas.documents import (
+    ContentRowRead,
+    ContentSegmentRead,
+    DocumentContentRead,
     DocumentDetail,
     DocumentRead,
     Page,
+    ProcessQueueResult,
+    ProcessRequest,
+    ProcessResponse,
     UploadResponse,
     UploadStatus,
     UploadSummary,
@@ -25,6 +41,7 @@ from app.schemas.errors import ErrorResponse
 from app.services.documents import DocumentFilters, DocumentSort, get_document, list_documents
 from app.services.ingestion.storage import LocalFileStorage
 from app.services.ingestion.upload_service import DocumentUploadService, IncomingFile
+from app.services.pipeline import DocumentPipeline, load_content, run_pipeline_job
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -140,3 +157,71 @@ def list_documents_endpoint(
 )
 def get_document_endpoint(document_id: uuid.UUID, session: SessionDep) -> DocumentDetail:
     return DocumentDetail.model_validate(get_document(session, document_id))
+
+
+@router.post(
+    "/process",
+    response_model=ProcessResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Queue documents for processing",
+    responses={422: {"model": ErrorResponse}},
+)
+def process_documents(
+    body: ProcessRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    session: SessionDep,
+    settings: SettingsDep,
+    storage: Annotated[LocalFileStorage, Depends(get_storage)],
+) -> ProcessResponse:
+    """Queue documents and process them after the response is sent.
+
+    Every format goes through the same pipeline: PDF (native text, then OCR
+    of scanned pages), images (OCR) and spreadsheets (rows). Poll
+    ``GET /documents/{id}`` for the status: ``extracted``,
+    ``review_required`` or ``failed``. A document already being processed or
+    already finished is not queued again (see ``reason``) unless
+    ``reprocess`` is true.
+    """
+    pipeline = DocumentPipeline(session, storage, settings)
+    queued = pipeline.enqueue(body.document_ids, reprocess=body.reprocess)
+    ids = [q.document_id for q in queued if q.queued]
+    if ids:
+        background_tasks.add_task(run_pipeline_job, request.app.state.db, storage, settings, ids)
+    return ProcessResponse(
+        queued=len(ids),
+        results=[
+            ProcessQueueResult(
+                document_id=q.document_id, queued=q.queued, status=q.status, reason=q.reason
+            )
+            for q in queued
+        ],
+    )
+
+
+@router.get(
+    "/{document_id}/content",
+    response_model=DocumentContentRead,
+    summary="Get a document's extracted content",
+    responses={404: {"model": ErrorResponse}},
+)
+def get_document_content(
+    document_id: uuid.UUID,
+    session: SessionDep,
+    include_rows: Annotated[
+        bool, Query(description="Also return spreadsheet rows (structured data)")
+    ] = False,
+    row_limit: Annotated[int, Query(ge=1, le=10_000)] = 1000,
+) -> DocumentContentRead:
+    """Normalised text per page or sheet, with its source, for any format."""
+    content = load_content(session, document_id, include_rows=include_rows, row_limit=row_limit)
+    return DocumentContentRead(
+        document_id=content.document_id,
+        file_type=FileType(content.file_type),
+        status=content.status,
+        page_count=content.page_count,
+        segments=[ContentSegmentRead(**vars(s)) for s in content.segments],
+        text=content.text,
+        rows=None if content.rows is None else [ContentRowRead(**vars(r)) for r in content.rows],
+        rows_total=content.rows_total,
+    )

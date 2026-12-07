@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import (
     CHAR,
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     Index,
@@ -54,6 +55,12 @@ class Document(UUIDPrimaryKeyMixin, Base):
     # (PDF title, author, dates, encryption, content profile, ...).
     page_count: Mapped[int | None] = mapped_column(Integer)
     file_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Pipeline bookkeeping: how many times processing was started, when the
+    # current attempt began (to detect a crashed worker) and the last error.
+    processing_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error_code: Mapped[str | None] = mapped_column(String(64))
+    last_error_retryable: Mapped[bool | None] = mapped_column(Boolean)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -91,6 +98,7 @@ class Document(UUIDPrimaryKeyMixin, Base):
         CheckConstraint("file_size > 0", name="file_size_positive"),
         CheckConstraint("file_hash ~ '^[0-9a-f]{64}$'", name="file_hash_sha256_hex"),
         CheckConstraint("page_count IS NULL OR page_count >= 0", name="page_count_non_negative"),
+        CheckConstraint("processing_attempts >= 0", name="processing_attempts_non_negative"),
         # Dashboard listing: filter by status, newest first.
         Index("ix_documents_processing_status_uploaded_at", "processing_status", "uploaded_at"),
         Index("ix_documents_uploaded_at", "uploaded_at"),
