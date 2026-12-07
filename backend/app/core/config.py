@@ -129,6 +129,16 @@ class Settings(BaseSettings):
     # treated as scanned and queued for OCR.
     pdf_scanned_image_coverage: float = Field(default=0.25, gt=0, le=1)
 
+    # --- Spreadsheets ---
+    # Filled cells per document; larger files are rejected (memory/time guard).
+    spreadsheet_max_cells: int = Field(default=5_000_000, gt=0)
+    spreadsheet_max_columns: int = Field(default=1000, ge=1, le=16384)
+    spreadsheet_row_batch_size: int = Field(default=1000, ge=1, le=10_000)
+    # Searchable text kept per sheet (all rows are stored as structured data).
+    spreadsheet_max_text_chars: int = Field(default=200_000, ge=1000, le=900_000)
+    # How to read ambiguous dates such as 01/02/2026 (true = 1 February).
+    spreadsheet_date_dayfirst: bool = True
+
     # --- Financial validation ---
     validation_amount_tolerance: float = Field(default=0.01, ge=0)
     default_currency: str = Field(default="USD", min_length=3, max_length=3)

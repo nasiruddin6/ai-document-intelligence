@@ -1,0 +1,4 @@
+item,qty,price,note
+A,1,2.50,ok
+B,,N/A,
+C,null,-,n/a

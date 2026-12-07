@@ -50,5 +50,5 @@ module = ["app.processors.*"]
 disallow_untyped_calls = false
 
 [[tool.mypy.overrides]]
-module = ["openpyxl", "openpyxl.*", "pytesseract", "pytesseract.*"]
+module = ["openpyxl", "openpyxl.*", "pytesseract", "pytesseract.*", "pandas", "pandas.*", "xlrd", "xlrd.*"]
 ignore_missing_imports = true

@@ -27,6 +27,7 @@ def test_all_expected_tables_are_registered() -> None:
         "invoice_line_items",
         "validation_errors",
         "processing_history",
+        "spreadsheet_rows",
     }
 
 
@@ -96,7 +97,7 @@ def test_all_timestamps_are_timezone_aware() -> None:
 
 def test_enum_columns_are_varchar_with_check_constraint() -> None:
     enum_columns = [(t, c) for t, c in _all_columns() if isinstance(t.c[c].type, Enum)]
-    assert len(enum_columns) == 7
+    assert len(enum_columns) == 7  # spreadsheet_rows adds no enum column
     for table, name in enum_columns:
         enum_type = table.c[name].type
         assert isinstance(enum_type, Enum)

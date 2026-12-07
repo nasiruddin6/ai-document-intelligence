@@ -13,6 +13,7 @@ Order of checks, cheapest first:
 
 from __future__ import annotations
 
+import codecs
 import re
 import unicodedata
 import zipfile
@@ -255,7 +256,25 @@ def _check_xls(ft: FileType, path: Path, head: bytes, tail: bytes, _: int) -> No
         raise _corrupted(ft, "the file is shorter than an OLE2 header")
 
 
+_UNICODE_BOMS = (
+    (codecs.BOM_UTF32_LE, "utf-32"),
+    (codecs.BOM_UTF32_BE, "utf-32"),
+    (codecs.BOM_UTF16_LE, "utf-16"),
+    (codecs.BOM_UTF16_BE, "utf-16"),
+)
+
+
 def _check_csv(ft: FileType, path: Path, head: bytes, tail: bytes, _: int) -> None:
+    # UTF-16/32 text (Excel's "Unicode Text" export) contains NUL bytes by
+    # design; it is accepted when it starts with a byte-order mark.
+    for bom, encoding in _UNICODE_BOMS:
+        if head.startswith(bom):
+            unit = 4 if encoding == "utf-32" else 2
+            try:
+                head[: len(head) - len(head) % unit].decode(encoding)
+            except UnicodeDecodeError:
+                raise _corrupted(ft, f"the text is not valid {encoding.upper()}") from None
+            return
     for magic, _label in _KNOWN_SIGNATURES:
         if magic != b"#!" and head.startswith(magic):
             raise _signature_mismatch(ft, head)

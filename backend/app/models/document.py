@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from app.models.extracted_text import ExtractedText
     from app.models.invoice import Invoice
     from app.models.processing_history import ProcessingHistory
+    from app.models.spreadsheet_row import SpreadsheetRow
 
 
 class Document(UUIDPrimaryKeyMixin, Base):
@@ -75,6 +76,12 @@ class Document(UUIDPrimaryKeyMixin, Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
         order_by="ProcessingHistory.started_at",
+    )
+    spreadsheet_rows: Mapped[list[SpreadsheetRow]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="(SpreadsheetRow.sheet_index, SpreadsheetRow.row_number)",
     )
 
     __table_args__ = (

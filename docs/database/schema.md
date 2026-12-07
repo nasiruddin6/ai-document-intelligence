@@ -1,6 +1,6 @@
 # Database Schema
 
-> **Status:** Implemented. Models are in `backend/app/models/`. Migration `ee91c3292a05` creates the tables and builds on the baseline `482723fcc0a1` (`pg_trgm`). Migration `398b71fb0dd7` adds the PDF-extraction fields (`documents.page_count`, `documents.file_metadata`, `extracted_texts.page_kind`).
+> **Status:** Implemented. Models are in `backend/app/models/`. Migration `ee91c3292a05` creates the tables and builds on the baseline `482723fcc0a1` (`pg_trgm`). Migration `398b71fb0dd7` adds the PDF-extraction fields (`documents.page_count`, `documents.file_metadata`, `extracted_texts.page_kind`). Migration `02d92312381a` adds the `spreadsheet_rows` table (structured spreadsheet data).
 > Planned tables that don't exist yet (document comparisons, embedding chunks) are described in [database-schema.md](database-schema.md).
 
 **Engine:** PostgreSQL 16 · **ORM:** SQLAlchemy 2.x (typed `Mapped[...]` models) · **Migrations:** Alembic
@@ -12,6 +12,7 @@ erDiagram
     documents ||--o{ extracted_texts    : "has pages"
     documents ||--o{ invoices           : "contains"
     documents ||--o{ processing_history : "logs steps"
+    documents ||--o{ spreadsheet_rows   : "has data rows"
     invoices  ||--o{ invoice_line_items : "has lines"
     invoices  ||--o{ validation_errors  : "has problems"
     invoice_line_items |o--o{ validation_errors : "line-level problems"
@@ -96,6 +97,15 @@ erDiagram
         text error_message
         varchar celery_task_id
     }
+    spreadsheet_rows {
+        uuid id PK
+        uuid document_id FK
+        int sheet_index ">= 1"
+        varchar sheet_name
+        int row_number ">= 1, row in the original sheet"
+        jsonb cells "column_key -> normalised value"
+        timestamptz created_at
+    }
 ```
 
 ## 2. Relationships
@@ -106,6 +116,7 @@ erDiagram
 |---|---|---|
 | `documents` → `extracted_texts` | 1 : N | One row per page and extraction method. A scanned page can have both a `native_text` row (often empty) and an `ocr` row, so uniqueness is on `(document_id, page_number, extraction_method)`. For spreadsheets, `page_number` is the 1-based sheet index. |
 | `documents` → `invoices` | 1 : N | A PDF usually holds one invoice, but a spreadsheet can hold many. `(document_id, invoice_number)` is unique, so the same invoice can't be stored twice for one document. A missing (`NULL`) number is allowed more than once. |
+| `documents` → `spreadsheet_rows` | 1 : N | One row per data row of each sheet (XLSX/XLS/CSV). Column keys, types and order are described in `documents.file_metadata.spreadsheet.sheets[].columns`. JSONB does not keep key order, so use that list for column order. |
 | `documents` → `processing_history` | 1 : N | Append-only audit trail. Each attempt at each pipeline step is a new row, so retries stay visible. |
 | `invoices` → `invoice_line_items` | 1 : N | Ordered by `line_number`, which is unique per invoice. |
 | `invoices` → `validation_errors` | 1 : N | Every problem belongs to an invoice. |
@@ -134,7 +145,7 @@ Deletes cascade at **two levels**, and both levels agree:
 
 | Action | Effect |
 |---|---|
-| Delete a document | Its pages, invoices, line items, validation errors, and history are all deleted |
+| Delete a document | Its pages, spreadsheet rows, invoices, line items, validation errors, and history are all deleted |
 | Delete an invoice | Its line items and validation errors are deleted. The document, pages, and history stay. |
 | Delete a line item | Its line-level validation errors are deleted. The invoice and its invoice-level errors stay. |
 
@@ -175,6 +186,7 @@ No column anywhere is a float. A schema test enforces this.
 | `invoices` | `currency` matches `^[A-Z]{3}$`. `confidence_score` between 0 and 1. Unique `(document_id, invoice_number)`. |
 | `invoice_line_items` | `line_number >= 1`. Unique `(invoice_id, line_number)`. |
 | `validation_errors` | `resolved = (resolved_at IS NOT NULL)`: the flag and the timestamp can't disagree. |
+| `spreadsheet_rows` | `sheet_index >= 1`, `row_number >= 1`. Unique `(document_id, sheet_index, row_number)`. |
 | `processing_history` | `status = 'started'` exactly when `completed_at IS NULL`. `status = 'failed'` requires `error_message`. |
 
 Extracted invoice fields are **nullable on purpose**. When extraction misses a field, the row is still stored and the validators record the gap in `validation_errors`, instead of the insert failing.
@@ -201,6 +213,7 @@ PostgreSQL does not index foreign-key columns automatically. Every foreign key h
 | `ix_validation_errors_open_by_severity` (partial: `WHERE NOT resolved`) | Review dashboard across all invoices |
 | `ix_processing_history_document_id_started_at` | A document's timeline |
 | `ix_processing_history_celery_task_id` | Find the history row for a Celery task |
+| `uq_spreadsheet_rows_document_id_sheet_index_row_number` | Ordered rows per sheet; also covers the `document_id` foreign key |
 
 ## 7. Differences from the Original Field List
 

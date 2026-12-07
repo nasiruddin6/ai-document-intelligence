@@ -181,6 +181,21 @@ def test_csv_accepts_utf8_bom_and_windows_1252(tmp_path: Path) -> None:
     check_content(FileType.CSV, write(tmp_path, b"name\nCaf\xe9\n", "b"), max_xlsx_uncompressed=BIG)
 
 
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-be", "utf-32"])
+def test_csv_accepts_unicode_text_with_bom(tmp_path: Path, encoding: str) -> None:
+    data = "name,price\nCafé,€4.50\n".encode(encoding)
+    if encoding == "utf-16-be":
+        data = b"\xfe\xff" + data
+    check_content(FileType.CSV, write(tmp_path, data, encoding), max_xlsx_uncompressed=BIG)
+
+
+def test_csv_without_bom_and_with_nul_bytes_is_still_rejected(tmp_path: Path) -> None:
+    path = write(tmp_path, "name\nx\n".encode("utf-16-le"), "c")  # no BOM
+    assert rejection_code(check_content, FileType.CSV, path, max_xlsx_uncompressed=BIG) == (
+        "signature_mismatch"
+    )
+
+
 # -------------------------------------------------------------------- storage
 
 
