@@ -109,7 +109,7 @@ class InvoiceLineItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     invoice_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("invoices.id", ondelete="CASCADE"))
     line_number: Mapped[int] = mapped_column(Integer)
-    description: Mapped[str] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
     quantity: Mapped[Quantity | None]
     unit_price: Mapped[UnitPrice | None]
     tax: Mapped[Money | None]

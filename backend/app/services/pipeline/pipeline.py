@@ -53,6 +53,7 @@ from app.models import (
 from app.processors.ocr import TesseractEngine
 from app.services.ingestion.file_validation import detect_file_type
 from app.services.ingestion.storage import LocalFileStorage
+from app.services.llm.provider import ExtractionError, LLMProvider
 from app.services.pipeline.base import ProcessorResult, is_retryable
 from app.services.pipeline.processors import UnsupportedDocumentError, processor_for
 
@@ -112,11 +113,13 @@ class DocumentPipeline:
         settings: Settings,
         *,
         ocr_engine: TesseractEngine | None = None,
+        llm_provider: LLMProvider | None = None,
     ) -> None:
         self.session = session
         self.storage = storage
         self.settings = settings
         self.ocr_engine = ocr_engine
+        self.llm_provider = llm_provider
         self.max_attempts = settings.pipeline_max_attempts
 
     # -- which documents may run ---------------------------------------------------
@@ -235,6 +238,19 @@ class DocumentPipeline:
                     self.session, self.storage, self.settings, ocr_engine=self.ocr_engine
                 )
                 result = processor.process(document)
+                if result.succeeded and self.settings.invoice_extraction_enabled:
+                    from app.services.extraction.invoice_extraction import InvoiceExtractionService
+
+                    invoice = InvoiceExtractionService(
+                        self.session, self.settings, self.llm_provider
+                    ).extract(document_id)
+                    result.steps.append({"step": "invoice_extraction", "succeeded": True})
+                    if invoice.review_required:
+                        result.review("Invoice extraction requires manual review.")
+        except ExtractionError as exc:
+            result = ProcessorResult(processor=detected or "none", succeeded=False).fail(
+                exc.code, "Invoice extraction failed; see extraction history."
+            )
         except UnsupportedDocumentError as exc:
             result = ProcessorResult(processor="none", succeeded=False).fail(exc.code, exc.message)
         except FileNotFoundError:

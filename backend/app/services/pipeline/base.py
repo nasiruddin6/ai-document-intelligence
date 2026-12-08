@@ -26,6 +26,9 @@ from app.services.ingestion.storage import LocalFileStorage
 # empty, too large, wrong type, ...) fails the same way every time.
 RETRYABLE_CODES = frozenset(
     {
+        "llm_timeout",
+        "llm_rate_limit",
+        "llm_api_failure",
         "ocr_unavailable",
         "ocr_timeout",
         "storage_error",

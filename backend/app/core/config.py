@@ -90,6 +90,12 @@ class Settings(BaseSettings):
     llm_max_retries: int = Field(default=3, ge=0)
     llm_temperature: float = Field(default=0, ge=0, le=2)
 
+    invoice_extraction_enabled: bool = False
+    invoice_prompt_version: str = Field(default="invoice-v1", min_length=1)
+    invoice_prompt_path: Path | None = None
+    invoice_max_input_chars: int = Field(default=200_000, ge=1)
+    llm_retry_backoff_seconds: float = Field(default=1, ge=0, le=30)
+
     # --- Embeddings ---
     embedding_provider: str | None = None
     embedding_api_key: SecretStr | None = None
