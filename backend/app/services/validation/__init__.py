@@ -1,0 +1,1 @@
+"""Rule-based financial validation."""

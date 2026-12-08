@@ -7,7 +7,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 Confidence = Annotated[Decimal, Field(ge=0, le=1, max_digits=5, decimal_places=4)]
-Money = Annotated[Decimal, Field(max_digits=18, decimal_places=2)]
+Money = Annotated[Decimal, Field(max_digits=20, decimal_places=4)]
 Quantity = Annotated[Decimal, Field(max_digits=18, decimal_places=4)]
 
 

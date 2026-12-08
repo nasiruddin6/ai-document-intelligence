@@ -45,10 +45,12 @@ from app.core.config import Settings
 from app.db.session import Database
 from app.models import (
     Document,
+    Invoice,
     OperationStatus,
     ProcessingHistory,
     ProcessingOperation,
     ProcessingStatus,
+    Severity,
 )
 from app.processors.ocr import TesseractEngine
 from app.services.ingestion.file_validation import detect_file_type
@@ -245,6 +247,20 @@ class DocumentPipeline:
                         self.session, self.settings, self.llm_provider
                     ).extract(document_id)
                     result.steps.append({"step": "invoice_extraction", "succeeded": True})
+                    from app.services.validation.service import FinancialValidationService
+
+                    invoice_ids = list(
+                        self.session.scalars(
+                            select(Invoice.id).where(Invoice.document_id == document_id)
+                        )
+                    )
+                    for invoice_id in invoice_ids:
+                        findings = FinancialValidationService(self.session, self.settings).validate(
+                            invoice_id
+                        )
+                        if any(f.severity in (Severity.ERROR, Severity.WARNING) for f in findings):
+                            result.review("Financial validation requires manual review.")
+                    result.steps.append({"step": "validation", "succeeded": True})
                     if invoice.review_required:
                         result.review("Invoice extraction requires manual review.")
         except ExtractionError as exc:

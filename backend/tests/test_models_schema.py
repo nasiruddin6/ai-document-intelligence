@@ -68,22 +68,24 @@ def test_no_float_columns_anywhere() -> None:
 
 
 @pytest.mark.parametrize(
-    ("table", "column", "scale"),
+    ("table", "column", "precision", "scale"),
     [
-        ("invoices", "subtotal", 2),
-        ("invoices", "tax", 2),
-        ("invoices", "total", 2),
-        ("invoice_line_items", "tax", 2),
-        ("invoice_line_items", "line_total", 2),
-        ("invoice_line_items", "quantity", 4),
-        ("invoice_line_items", "unit_price", 4),
+        ("invoices", "subtotal", 20, 4),
+        ("invoices", "tax", 20, 4),
+        ("invoices", "total", 20, 4),
+        ("invoice_line_items", "tax", 20, 4),
+        ("invoice_line_items", "line_total", 20, 4),
+        ("invoice_line_items", "quantity", 18, 4),
+        ("invoice_line_items", "unit_price", 18, 4),
     ],
 )
-def test_financial_columns_are_exact_decimals(table: str, column: str, scale: int) -> None:
+def test_financial_columns_are_exact_decimals(
+    table: str, column: str, precision: int, scale: int
+) -> None:
     col_type = TABLES[table].c[column].type
     assert isinstance(col_type, Numeric) and not isinstance(col_type, Float)
     assert col_type.asdecimal is True
-    assert (col_type.precision, col_type.scale) == (18, scale)
+    assert (col_type.precision, col_type.scale) == (precision, scale)
 
 
 def test_all_timestamps_are_timezone_aware() -> None:

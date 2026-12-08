@@ -22,9 +22,9 @@ NAMING_CONVENTION = {
 }
 
 # --- Reusable column types ------------------------------------------------------
-# Money: 16 integer digits + 2 decimals. Quantities/unit prices: 4 decimals
+# Money: 16 integer digits + 4 decimals. Quantities/unit prices: 4 decimals
 # (e.g. 0.3333 kg at 12.3456/kg). All map to decimal.Decimal, never float.
-Money = Annotated[Decimal, mapped_column(Numeric(18, 2))]
+Money = Annotated[Decimal, mapped_column(Numeric(20, 4))]
 Quantity = Annotated[Decimal, mapped_column(Numeric(18, 4))]
 UnitPrice = Annotated[Decimal, mapped_column(Numeric(18, 4))]
 

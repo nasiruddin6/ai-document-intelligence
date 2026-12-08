@@ -169,7 +169,7 @@ def test_money_round_trips_exactly_as_decimal(db_session: Session) -> None:
     invoice = make_invoice(
         make_document(),
         subtotal=Decimal("0.10") + Decimal("0.20"),
-        total=Decimal("9999999999999999.99"),  # NUMERIC(18,2) maximum
+        total=Decimal("9999999999999999.99"),  # original 16-digit integer capacity is preserved
     )
     db_session.add(invoice)
     db_session.flush()
@@ -196,13 +196,21 @@ def test_quantity_and_unit_price_keep_four_decimals(db_session: Session) -> None
     assert line.unit_price == Decimal("12.3456")
 
 
-def test_money_is_rounded_half_up_to_two_decimals(db_session: Session) -> None:
-    invoice = make_invoice(make_document(), total=Decimal("10.005"))
+@pytest.mark.parametrize(
+    ("amount", "expected"),
+    [
+        ("10.005", "10.005"),
+        ("10.1234", "10.1234"),
+        ("10.12345", "10.1235"),
+    ],
+)
+def test_money_preserves_four_decimals(db_session: Session, amount: str, expected: str) -> None:
+    invoice = make_invoice(make_document(), total=Decimal(amount))
     db_session.add(invoice)
     db_session.flush()
     db_session.expire(invoice)
 
-    assert invoice.total == Decimal("10.01")
+    assert invoice.total == Decimal(expected)
 
 
 def test_money_overflow_is_rejected(db_session: Session) -> None:

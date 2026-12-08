@@ -8,6 +8,7 @@ tracebacks or ``repr()`` output.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -153,8 +154,24 @@ class Settings(BaseSettings):
     pipeline_stale_after_seconds: int = Field(default=3600, ge=60)
 
     # --- Financial validation ---
-    validation_amount_tolerance: float = Field(default=0.01, ge=0)
+    validation_amount_tolerance: Decimal = Field(default=Decimal("0.01"), ge=0)
+    validation_currency_precision: dict[str, int] = Field(
+        default_factory=lambda: {"JPY": 0, "KRW": 0, "BHD": 3, "KWD": 3, "OMR": 3}
+    )
+    validation_default_precision: int = Field(default=2, ge=0, le=4)
     default_currency: str = Field(default="USD", min_length=3, max_length=3)
+
+    @field_validator("validation_currency_precision")
+    @classmethod
+    def _validate_precision(cls, value: dict[str, int]) -> dict[str, int]:
+        import re
+
+        if any(
+            not re.fullmatch(r"[A-Z]{3}", key) or not 0 <= places <= 4
+            for key, places in value.items()
+        ):
+            raise ValueError("Currency precision requires uppercase codes and 0-4 decimals")
+        return value
 
     # ------------------------------------------------------------------ validators
     @field_validator("cors_allowed_origins", "allowed_extensions", mode="before")
