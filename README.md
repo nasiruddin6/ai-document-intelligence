@@ -116,6 +116,7 @@ The full guide, including the worker, frontend, and tests, is in **[docs/develop
 | [docs/processing/ocr.md](docs/processing/ocr.md) | OCR engine: quality checks, preprocessing, confidence, errors, manual run |
 | [docs/processing/spreadsheets.md](docs/processing/spreadsheets.md) | Spreadsheet engine: XLSX/XLS/CSV, normalisation rules, formula safety, storage |
 | [docs/processing/pipeline.md](docs/processing/pipeline.md) | Unified pipeline: one interface for all formats, statuses, review reasons, retries, no double processing |
+| [docs/processing/search.md](docs/processing/search.md) | Keyword, pgvector semantic and hybrid search |
 | [docs/development-setup.md](docs/development-setup.md) | Local environment setup, testing, troubleshooting |
 
 ## Security Notes

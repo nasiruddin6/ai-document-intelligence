@@ -5,6 +5,7 @@ Every model is imported here so ``Base.metadata`` knows all tables; Alembic's
 """
 
 from app.db.base import Base
+from app.models.chunk import DocumentChunk
 from app.models.comparison import Comparison
 from app.models.document import Document
 from app.models.enums import (
@@ -27,6 +28,7 @@ __all__ = [
     "Base",
     "BackgroundJob",
     "Comparison",
+    "DocumentChunk",
     "Document",
     "ExtractedText",
     "ExtractionMethod",

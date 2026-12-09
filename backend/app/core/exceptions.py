@@ -56,6 +56,13 @@ class DatabaseUnavailableError(AppError):
     code = "database_unavailable"
 
 
+class EmbeddingNotConfiguredError(AppError):
+    """Semantic search was requested but no embedding provider is configured."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "embedding_not_configured"
+
+
 class ExternalServiceError(AppError):
     """An upstream dependency (LLM, OCR engine, ...) failed."""
 

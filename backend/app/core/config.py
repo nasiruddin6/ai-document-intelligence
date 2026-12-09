@@ -122,8 +122,13 @@ class Settings(BaseSettings):
     # --- Embeddings ---
     embedding_provider: str | None = None
     embedding_api_key: SecretStr | None = None
+    embedding_base_url: str | None = None
     embedding_model: str | None = None
+    # Must match document_chunks.embedding (vector(1024) in the search migration).
     embedding_dimensions: int = Field(default=1024, gt=0)
+    embedding_timeout_seconds: float = Field(default=30, gt=0)
+    search_page_size: int = Field(default=20, ge=1, le=100)
+    search_candidate_limit: int = Field(default=50, ge=1, le=200)
 
     # --- File storage & uploads ---
     # Relative paths are resolved against backend/, not the current directory,
@@ -223,6 +228,7 @@ class Settings(BaseSettings):
         "llm_base_url",
         "embedding_provider",
         "embedding_model",
+        "embedding_base_url",
         mode="before",
     )
     @classmethod
