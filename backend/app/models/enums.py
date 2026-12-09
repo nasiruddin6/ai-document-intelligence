@@ -74,3 +74,11 @@ class OperationStatus(StrEnum):
     STARTED = "started"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+
+
+class VerificationStatus(StrEnum):
+    MATCHED = "matched"
+    CONFLICT = "conflict"
+    INCOMPLETE = "incomplete"
+    UNRELATED = "unrelated"
+    AMBIGUOUS = "ambiguous"

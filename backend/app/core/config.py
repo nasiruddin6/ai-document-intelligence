@@ -153,6 +153,8 @@ class Settings(BaseSettings):
     # be claimed again.
     pipeline_stale_after_seconds: int = Field(default=3600, ge=60)
 
+    comparison_max_rows: int = Field(default=10_000, ge=1, le=100_000)
+
     # --- Financial validation ---
     validation_amount_tolerance: Decimal = Field(default=Decimal("0.01"), ge=0)
     validation_currency_precision: dict[str, int] = Field(

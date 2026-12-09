@@ -5,6 +5,7 @@ Every model is imported here so ``Base.metadata`` knows all tables; Alembic's
 """
 
 from app.db.base import Base
+from app.models.comparison import Comparison
 from app.models.document import Document
 from app.models.enums import (
     ExtractionMethod,
@@ -23,6 +24,7 @@ from app.models.validation_error import InvoiceValidationError
 
 __all__ = [
     "Base",
+    "Comparison",
     "Document",
     "ExtractedText",
     "ExtractionMethod",

@@ -167,7 +167,7 @@ backend/tests/          Pytest suite (unit/ and integration/).
 | `POST` | `/api/v1/documents/{id}/reprocess` | Re-run the pipeline |
 | `GET` | `/api/v1/documents/{id}/invoice` | Extracted invoice + line items |
 | `GET` | `/api/v1/documents/{id}/validation` | Validation results |
-| `POST` | `/api/v1/comparisons` | Start a comparison (`source_id`, `target_id`) |
+| `POST` | `/api/v1/comparisons` | Verify an explicit pair (`source_document_id`, `compared_document_id`) |
 | `GET` | `/api/v1/comparisons/{id}` | Comparison result + differences |
 | `GET` | `/api/v1/search` | `?q=…&mode=keyword\|semantic\|hybrid` |
 
