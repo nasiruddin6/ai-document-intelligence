@@ -255,3 +255,10 @@ The test suite checks automatically that:
 and effective rules snapshots, and created_at. Results include field differences
 and original invoice or spreadsheet row references. See the
 [cross-document verification contract](../processing/cross-document-verification.md).
+
+## Durable background jobs
+
+`background_jobs` stores document ID, task kind, queued/running/retry/succeeded/failed
+state, unique active key and task ID, input/result JSON, attempt limits, dispatch,
+retry and completion timestamps, and errors. Processing history includes the
+`background_job` operation and Celery task IDs. See [background jobs](../processing/background-jobs.md).

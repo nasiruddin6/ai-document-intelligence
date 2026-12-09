@@ -88,7 +88,7 @@ The internal `stored_filename` is never returned by any endpoint.
 
 ## `POST /documents/process`
 
-Queue documents for the [unified pipeline](../processing/pipeline.md). The response comes back at once with `202`, and processing runs after it as a background task. Every format is accepted.
+Queue documents for the [unified pipeline](../processing/pipeline.md). The response comes back at once with `202`, and processing runs in Celery workers using durable PostgreSQL job records. Every format is accepted.
 
 ```json
 {"document_ids": ["<uuid>", "<uuid>"], "reprocess": false}
@@ -134,3 +134,11 @@ The extracted content in one normalised shape for every format: one segment per 
 
 For a PDF or image, the source is `{"page": N}` and `method` is `native_text` or `ocr`. Returns `404` for an unknown id.
 
+
+## Durable background job endpoints
+
+POST `/api/v1/documents/{document_id}/process`, GET
+`/api/v1/documents/{document_id}/status`, and POST
+`/api/v1/documents/{document_id}/reprocess` provide per-document queued processing,
+progress and explicit reprocessing. See [background jobs](../processing/background-jobs.md)
+for schemas, stage selection, verification jobs, failures and recovery.

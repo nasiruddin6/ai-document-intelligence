@@ -50,5 +50,9 @@ module = ["app.processors.*"]
 disallow_untyped_calls = false
 
 [[tool.mypy.overrides]]
-module = ["openpyxl", "openpyxl.*", "pytesseract", "pytesseract.*", "pandas", "pandas.*", "xlrd", "xlrd.*"]
+module = ["openpyxl", "openpyxl.*", "pytesseract", "pytesseract.*", "pandas", "pandas.*", "xlrd", "xlrd.*", "celery", "celery.*", "kombu", "kombu.*", "billiard", "billiard.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["app.tasks.celery_app"]
+disallow_untyped_calls = false

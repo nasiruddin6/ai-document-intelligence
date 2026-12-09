@@ -142,3 +142,5 @@ The full guide, including the worker, frontend, and tests, is in **[docs/develop
 - [ ] Phase 5: Keyword + semantic search
 - [ ] Phase 6: Next.js dashboard
 - [ ] Phase 7: Hardening, test coverage, containerised deployment
+
+Background processing setup: [Redis/Celery worker and recovery guide](docs/processing/background-jobs.md).

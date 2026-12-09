@@ -116,7 +116,7 @@ The text is normalised when it is read; the stored text is not changed. Normalis
 
 ## Running it
 
-**API** (the pipeline runs as a background task after the `202` response; it never runs inside the upload request):
+**API** (the pipeline runs in a Celery worker after the `202` response; it never runs inside the upload request):
 
 ```bash
 curl -X POST localhost:8000/api/v1/documents/process \
@@ -137,7 +137,7 @@ python -m app.cli.process <id> --reprocess
 
 The CLI prints one JSON outcome per line. Exit codes: 0 = all extracted or review_required, 1 = at least one failed, 2 = nothing processed or bad arguments.
 
-FastAPI background tasks run in the API process. A Celery worker (a later phase) will call the same `run_pipeline_job`.
+The API now creates durable PostgreSQL jobs and publishes their IDs to Redis/Celery after the response. Workers reuse DocumentPipeline; see [background jobs](background-jobs.md) for worker, retry and recovery setup.
 
 ## Settings
 

@@ -18,12 +18,14 @@ from app.models.enums import (
 )
 from app.models.extracted_text import ExtractedText
 from app.models.invoice import Invoice, InvoiceLineItem
+from app.models.job import BackgroundJob
 from app.models.processing_history import ProcessingHistory
 from app.models.spreadsheet_row import SpreadsheetRow
 from app.models.validation_error import InvoiceValidationError
 
 __all__ = [
     "Base",
+    "BackgroundJob",
     "Comparison",
     "Document",
     "ExtractedText",

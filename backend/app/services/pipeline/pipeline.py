@@ -37,6 +37,7 @@ from datetime import timedelta
 from enum import StrEnum
 from typing import Any
 
+from billiard.exceptions import SoftTimeLimitExceeded
 from sqlalchemy import ColumnElement, and_, func, or_, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -263,6 +264,9 @@ class DocumentPipeline:
                     result.steps.append({"step": "validation", "succeeded": True})
                     if invoice.review_required:
                         result.review("Invoice extraction requires manual review.")
+        except SoftTimeLimitExceeded:
+            self.session.rollback()
+            raise
         except ExtractionError as exc:
             result = ProcessorResult(processor=detected or "none", succeeded=False).fail(
                 exc.code, "Invoice extraction failed; see extraction history."

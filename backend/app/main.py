@@ -70,6 +70,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         debug=settings.app_debug,
         lifespan=lifespan,
     )
+    from app.tasks.celery_app import create_celery
+
+    application.state.celery = create_celery(settings)
     application.state.db = database
     application.state.storage = storage
     # Use the injected settings for every Depends(get_settings) in this app.

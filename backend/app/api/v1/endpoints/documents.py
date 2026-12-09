@@ -17,12 +17,13 @@ from fastapi import (
     UploadFile,
     status,
 )
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.exceptions import AppError
+from app.core.exceptions import AppError, ConflictError, NotFoundError
 from app.db.session import get_db
-from app.models import FileType, ProcessingStatus
+from app.models import BackgroundJob, FileType, ProcessingStatus
 from app.schemas.documents import (
     ContentRowRead,
     ContentSegmentRead,
@@ -38,10 +39,13 @@ from app.schemas.documents import (
     UploadSummary,
 )
 from app.schemas.errors import ErrorResponse
+from app.schemas.jobs import DocumentJobRequest, DocumentJobStatus, JobAccepted, JobRead
 from app.services.documents import DocumentFilters, DocumentSort, get_document, list_documents
 from app.services.ingestion.storage import LocalFileStorage
 from app.services.ingestion.upload_service import DocumentUploadService, IncomingFile
-from app.services.pipeline import DocumentPipeline, load_content, run_pipeline_job
+from app.services.jobs.api import publish_job
+from app.services.jobs.service import JobService
+from app.services.pipeline import load_content
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -183,20 +187,27 @@ def process_documents(
     already finished is not queued again (see ``reason``) unless
     ``reprocess`` is true.
     """
-    pipeline = DocumentPipeline(session, storage, settings)
-    queued = pipeline.enqueue(body.document_ids, reprocess=body.reprocess)
-    ids = [q.document_id for q in queued if q.queued]
-    if ids:
-        background_tasks.add_task(run_pipeline_job, request.app.state.db, storage, settings, ids)
-    return ProcessResponse(
-        queued=len(ids),
-        results=[
+    service = JobService(session, settings, request.app.state.celery)
+    results = []
+    for document_id in dict.fromkeys(body.document_ids):
+        submitted = service.submit(document_id, reprocess=body.reprocess)
+        results.append(
             ProcessQueueResult(
-                document_id=q.document_id, queued=q.queued, status=q.status, reason=q.reason
+                document_id=document_id,
+                queued=submitted.queued,
+                status=submitted.status,
+                reason=submitted.reason,
             )
-            for q in queued
-        ],
-    )
+        )
+        if submitted.queued and submitted.job:
+            background_tasks.add_task(
+                publish_job,
+                request.app.state.db,
+                settings,
+                request.app.state.celery,
+                submitted.job.id,
+            )
+    return ProcessResponse(queued=sum(result.queued for result in results), results=results)
 
 
 @router.get(
@@ -224,4 +235,70 @@ def get_document_content(
         text=content.text,
         rows=None if content.rows is None else [ContentRowRead(**vars(r)) for r in content.rows],
         rows_total=content.rows_total,
+    )
+
+
+@router.post("/{document_id}/process", response_model=JobAccepted, status_code=202)
+def process_document(
+    document_id: uuid.UUID,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    session: SessionDep,
+    settings: SettingsDep,
+    body: DocumentJobRequest | None = None,
+) -> JobAccepted:
+    return _queue_one(document_id, request, background_tasks, session, settings, body, False)
+
+
+@router.post("/{document_id}/reprocess", response_model=JobAccepted, status_code=202)
+def reprocess_document(
+    document_id: uuid.UUID,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    session: SessionDep,
+    settings: SettingsDep,
+    body: DocumentJobRequest | None = None,
+) -> JobAccepted:
+    return _queue_one(document_id, request, background_tasks, session, settings, body, True)
+
+
+def _queue_one(
+    document_id: uuid.UUID,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    session: Session,
+    settings: Settings,
+    body: DocumentJobRequest | None,
+    reprocess: bool,
+) -> JobAccepted:
+    body = body or DocumentJobRequest()
+    submitted = JobService(session, settings).submit(document_id, body.kind, reprocess=reprocess)
+    if submitted.job is None:
+        if submitted.reason == "not_found":
+            raise NotFoundError(f"Document {document_id} was not found.")
+        raise ConflictError(submitted.reason or "Document cannot be queued.")
+    response = JobAccepted(queued=submitted.queued, job=JobRead.model_validate(submitted.job))
+    if submitted.queued:
+        background_tasks.add_task(
+            publish_job, request.app.state.db, settings, request.app.state.celery, submitted.job.id
+        )
+    return response
+
+
+@router.get("/{document_id}/status", response_model=DocumentJobStatus)
+def document_job_status(document_id: uuid.UUID, session: SessionDep) -> DocumentJobStatus:
+    document = get_document(session, document_id)
+    jobs = session.scalars(
+        select(BackgroundJob)
+        .where(BackgroundJob.document_id == document_id)
+        .order_by(BackgroundJob.created_at.desc())
+        .limit(100)
+    )
+    return DocumentJobStatus(
+        document_id=document.id,
+        processing_status=document.processing_status,
+        processing_attempts=document.processing_attempts,
+        last_error_code=document.last_error_code,
+        last_error_retryable=document.last_error_retryable,
+        jobs=[JobRead.model_validate(job) for job in jobs],
     )

@@ -1,7 +1,7 @@
 """End-to-end: upload -> POST /documents/process -> status -> GET /content.
 
-The pipeline runs as a background task after the 202 response; the test
-client waits for background tasks, so the results are visible right after.
+Celery uses explicit eager test configuration after the 202 response; the
+test client waits for publication hooks, so results are visible right after.
 Only formats that need no OCR are used here (OCR is covered in
 ``test_pipeline.py``).
 """
@@ -28,7 +28,14 @@ DOCS = "/api/v1/documents"
 
 @pytest.fixture
 def api(integration_settings: Settings, tmp_path: Path, clean_db: None) -> Iterator[TestClient]:
-    settings = integration_settings.model_copy(update={"storage_local_path": tmp_path / "storage"})
+    settings = integration_settings.model_copy(
+        update={
+            "storage_local_path": tmp_path / "storage",
+            "celery_task_always_eager": True,
+            "celery_broker_url": "memory://",
+            "celery_result_backend": "cache+memory://",
+        }
+    )
     with TestClient(create_app(settings), raise_server_exceptions=False) as client:
         yield client
 
@@ -64,7 +71,7 @@ def test_upload_process_and_read_content(api: TestClient, tmp_path: Path) -> Non
         assert detail["last_error_code"] is None
         assert detail["file_metadata"]["pipeline"]["outcome"] == "extracted"
         operations = [h["operation"] for h in detail["processing_history"]]
-        assert operations == ["upload", "pipeline", "text_extraction"]
+        assert operations == ["upload", "background_job", "pipeline", "text_extraction"]
 
     content = api.get(f"{DOCS}/{pdf}/content").json()
     assert [s["source"] for s in content["segments"]] == [{"page": 1}, {"page": 2}]

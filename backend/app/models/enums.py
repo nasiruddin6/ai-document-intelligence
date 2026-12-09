@@ -60,6 +60,7 @@ class Severity(StrEnum):
 class ProcessingOperation(StrEnum):
     """Pipeline steps recorded in the processing history."""
 
+    BACKGROUND_JOB = "background_job"
     UPLOAD = "upload"
     PIPELINE = "pipeline"  # one row per processing attempt (wraps the steps below)
     TEXT_EXTRACTION = "text_extraction"
@@ -82,3 +83,19 @@ class VerificationStatus(StrEnum):
     INCOMPLETE = "incomplete"
     UNRELATED = "unrelated"
     AMBIGUOUS = "ambiguous"
+
+
+class JobKind(StrEnum):
+    DOCUMENT = "document"
+    OCR = "ocr"
+    EXTRACTION = "extraction"
+    VALIDATION = "validation"
+    VERIFICATION = "verification"
+
+
+class JobStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    RETRY = "retry"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"

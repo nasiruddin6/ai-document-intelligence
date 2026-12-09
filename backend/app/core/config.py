@@ -76,11 +76,33 @@ class Settings(BaseSettings):
     db_statement_timeout_ms: int = Field(default=30_000, ge=0)  # 0 = no limit
     db_echo: bool = False  # log every SQL statement (debugging only)
 
-    # --- Redis / Celery (wired up in the background-jobs phase) ---
+    # --- Redis / Celery ---
     redis_url: str = "redis://localhost:6379/0"
     celery_broker_url: str = "redis://localhost:6379/0"
     celery_result_backend: str = "redis://localhost:6379/1"
     celery_task_always_eager: bool = False
+
+    celery_task_soft_time_limit: int = Field(default=3300, ge=1)
+    celery_task_time_limit: int = Field(default=3600, ge=2)
+    celery_visibility_timeout: int = Field(default=7200, ge=3)
+    celery_worker_concurrency: int = Field(default=2, ge=1, le=32)
+    celery_worker_max_tasks_per_child: int = Field(default=20, ge=1)
+    celery_worker_max_memory_per_child: int = Field(default=512_000, ge=100_000)
+    celery_broker_timeout: float = Field(default=1, gt=0, le=10)
+    job_max_attempts: int = Field(default=3, ge=1, le=20)
+    job_retry_delay_seconds: int = Field(default=30, ge=0, le=300)
+    job_recovery_interval_seconds: int = Field(default=60, ge=1)
+    job_republish_after_seconds: int = Field(default=120, ge=1)
+
+    @model_validator(mode="after")
+    def _check_job_limits(self) -> Settings:
+        if self.celery_task_soft_time_limit >= self.celery_task_time_limit:
+            raise ValueError("Celery soft time limit must be below hard time limit")
+        if self.celery_visibility_timeout <= self.celery_task_time_limit + 300:
+            raise ValueError("Redis visibility timeout must exceed hard limit plus retry delay")
+        if self.app_env == "production" and self.celery_task_always_eager:
+            raise ValueError("Eager Celery execution is test-only in production")
+        return self
 
     # --- LLM ---
     llm_provider: str | None = None
