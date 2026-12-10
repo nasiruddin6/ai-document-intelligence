@@ -22,7 +22,7 @@ from app.models import (
     ProcessingStatus,
 )
 from app.schemas.invoices import InvoiceExtraction, LineItem
-from app.services.llm.provider import CompatibleProvider, ExtractionError, LLMProvider
+from app.services.llm.provider import ExtractionError, LLMProvider, build_provider
 from app.services.pipeline.content import DocumentContent, load_content
 
 
@@ -39,7 +39,7 @@ class InvoiceExtractor:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.settings = settings
-        self.provider = provider or CompatibleProvider(settings)
+        self.provider = provider or build_provider(settings)
         self.sleep = sleep
         path = settings.invoice_prompt_path or BACKEND_DIR / "app/prompts/invoice-v1.txt"
         self.prompt = path.read_text(encoding="utf-8")
