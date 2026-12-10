@@ -63,4 +63,3 @@ def downgrade() -> None:
     op.drop_index("ix_document_chunks_search_vector", table_name="document_chunks")
     op.drop_index("ix_document_chunks_document_id", table_name="document_chunks")
     op.drop_table("document_chunks")
-    op.execute("DROP EXTENSION IF EXISTS vector")

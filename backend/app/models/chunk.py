@@ -41,7 +41,12 @@ class DocumentChunk(UUIDPrimaryKeyMixin, Base):
     document: Mapped[Document] = relationship()
 
     __table_args__ = (
-        UniqueConstraint("document_id", "page_number", "chunk_index"),
+        UniqueConstraint(
+            "document_id",
+            "page_number",
+            "chunk_index",
+            name="uq_document_chunks_document_id",
+        ),
         Index("ix_document_chunks_document_id", "document_id"),
         Index(
             "ix_document_chunks_search_vector",

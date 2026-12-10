@@ -1,0 +1,115 @@
+{
+  "documents_attempted": 8,
+  "documents_succeeded": 8,
+  "documents_failed": 0,
+  "document_success_rate": 1.0,
+  "document_failure_rate": 0.0,
+  "labeled_fields_checked": 9,
+  "labeled_fields_correct": 9,
+  "field_accuracy": 1.0,
+  "processing_seconds_total": 2.7063472390073002,
+  "validation_cases": 3,
+  "validation_detection_accuracy": 1.0,
+  "validation_confusion": {
+    "tp": 2,
+    "tn": 1,
+    "fp": 0,
+    "fn": 0
+  },
+  "comparisons": {
+    "pdf_to_pdf": {
+      "checked": 7,
+      "correct": 7,
+      "false_positive": 0,
+      "false_negative": 0,
+      "accuracy": 1.0
+    },
+    "pdf_to_excel": {
+      "checked": 7,
+      "correct": 7,
+      "false_positive": 0,
+      "false_negative": 0,
+      "accuracy": 1.0
+    }
+  },
+  "llm_invoice_accuracy": null,
+  "cases": [
+    {
+      "name": "digital-pdf-3-pages",
+      "kind": "pdf_text",
+      "ok": true,
+      "seconds": 0.006958183003007434,
+      "detail": "missing tokens: none",
+      "fields_checked": 5,
+      "fields_correct": 5
+    },
+    {
+      "name": "scanned-pdf-2-pages",
+      "kind": "pdf_routing",
+      "ok": true,
+      "seconds": 0.00524540500191506,
+      "detail": "page kinds: needs_ocr,needs_ocr",
+      "fields_checked": 0,
+      "fields_correct": 0
+    },
+    {
+      "name": "image-ocr",
+      "kind": "ocr",
+      "ok": true,
+      "seconds": 2.6873470860009547,
+      "detail": "recognized snippet present=True; chars=22",
+      "fields_checked": 0,
+      "fields_correct": 0
+    },
+    {
+      "name": "xlsx-two-sheets",
+      "kind": "spreadsheet",
+      "ok": true,
+      "seconds": 0.0042995809999410994,
+      "detail": "sheets: Invoices,Notes",
+      "fields_checked": 2,
+      "fields_correct": 2
+    },
+    {
+      "name": "csv-invoice-row",
+      "kind": "spreadsheet",
+      "ok": true,
+      "seconds": 0.0019216810032958165,
+      "detail": "first row: invoice_number|supplier_name|customer_name|total|INV-CSV-7|Northwind|Harbor|80.00",
+      "fields_checked": 2,
+      "fields_correct": 2
+    },
+    {
+      "name": "corrupted-pdf",
+      "kind": "failure",
+      "ok": true,
+      "seconds": 0.00045838399819331244,
+      "detail": "corrupted",
+      "fields_checked": 0,
+      "fields_correct": 0
+    },
+    {
+      "name": "financial-validation",
+      "kind": "validation",
+      "ok": true,
+      "seconds": 0.00011691899999277666,
+      "detail": "{\"good\": [], \"bad\": [\"TOTAL_MISMATCH\"], \"missing\": [\"REQUIRED_FIELD\"]}",
+      "fields_checked": 0,
+      "fields_correct": 0
+    },
+    {
+      "name": "duplicate-invoice-keys",
+      "kind": "duplicate",
+      "ok": true,
+      "seconds": 0.0,
+      "detail": "same_key=True different_number=False",
+      "fields_checked": 0,
+      "fields_correct": 0
+    }
+  ],
+  "notes": [
+    "Dataset is synthetic and generated in this run. Ground truth is the text and cells written by the generators, not a human-labeled production corpus.",
+    "AI invoice-field accuracy against a live model was not measured. No LLM API key is called and no model score is estimated.",
+    "Comparison scores use ComparisonEngine on labeled invoice and spreadsheet records with known expected buckets (matched, mismatched, missing). A decision is correct when the field is in the expected bucket."
+  ]
+}

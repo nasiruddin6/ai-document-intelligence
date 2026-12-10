@@ -184,7 +184,8 @@ def estimate_text_height(gray: Image.Image) -> float | None:
     values = np.asarray(gray)
     ink = values <= otsu_threshold(values)
     ink_ratio = float(ink.mean())
-    if ink_ratio < 0.001 or ink_ratio > 0.5:
+    # 0.001 ignored a single caption on a full page (about 0.02% ink).
+    if ink_ratio < 0.00005 or ink_ratio > 0.5:
         return None
     rows = ink.sum(axis=1) > max(2, int(gray.width * 0.002))
     # Run lengths of consecutive "ink" rows = line heights.
@@ -192,7 +193,9 @@ def estimate_text_height(gray: Image.Image) -> float | None:
     changes = np.flatnonzero(padded[1:] != padded[:-1])
     heights = changes[1::2] - changes[::2]
     heights = heights[heights >= 3]  # ignore rules and specks
-    if heights.size < 2:
+    # One text line is enough. Requiring two lines left a single caption
+    # unmeasured, so tiny type was never enlarged.
+    if heights.size < 1:
         return None
     return float(np.median(heights))
 
@@ -201,9 +204,14 @@ def assess_quality(gray: Image.Image) -> QualityReport:
     """Measure problems that hurt OCR. ``gray`` must be mode "L"."""
     small = np.asarray(_reduced(gray))
     mean = float(small.mean())
-    # Text covers only a few percent of a page, so compare the paper (median)
-    # with the darkest 0.5 % of pixels rather than with wide percentiles.
-    ink_level, paper_level = (float(x) for x in np.percentile(small, (0.5, 50)))
+    paper_level = float(np.median(small))
+    # Darkest 0.5% misses a short caption: those pixels are fewer than 0.5%.
+    # Measure ink that is actually darker than the paper instead.
+    ink = small[small < paper_level - BLANK_CONTRAST]
+    if ink.size >= 25:
+        ink_level = float(np.percentile(ink, 20))
+    else:
+        ink_level = float(np.percentile(small, 0.5))
     contrast = abs(paper_level - ink_level)
     report = QualityReport(
         width=gray.width,
@@ -214,7 +222,10 @@ def assess_quality(gray: Image.Image) -> QualityReport:
         noise=None,
         text_height=None,
     )
-    if float(small.std()) < BLANK_STD or contrast < BLANK_CONTRAST:
+    # A short caption on a large page moves neither the standard deviation
+    # nor the 0.5% percentile, so those checks alone call it blank.
+    # Count dark pixels instead. A few specks stay below this; a word does not.
+    if int((small < paper_level - BLANK_CONTRAST).sum()) < 25:
         report.issues.append(BLANK)
         return report
 
@@ -299,6 +310,15 @@ def preprocess(
         image = _resize(image, factor)
         scale *= factor
         steps.append(f"downscale x{factor:.2f}")
+
+    # Enlarge small type before the median filter. A 3x3 filter removes
+    # strokes that are only a few pixels tall, which is common on bitmap
+    # fonts and low-resolution invoice photos.
+    grow = _text_resize_factor(image, max_working_pixels)
+    if grow > 1:
+        image = _resize(image, grow)
+        scale *= grow
+        steps.append(f"upscale x{grow:.2f}")
 
     # Noise reduction: a median filter removes salt-and-pepper specks while
     # keeping stroke edges; noisy scans get a second pass.

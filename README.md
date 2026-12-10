@@ -1,147 +1,151 @@
 # AI-Powered Document Intelligence System
 
-A system for ingesting financial documents, extracting invoice data with OCR and an LLM, validating the calculations, comparing documents, and searching them by keyword or meaning. It provides a FastAPI backend and a Next.js dashboard.
+A FastAPI and Next.js system that ingests financial documents, extracts text and invoice fields, checks the arithmetic, compares two documents, and searches them. Long work runs in Celery. PostgreSQL stores documents, invoices, and pgvector embeddings. Redis is the broker.
 
-> **Project status: 🚧 Phase 0 — Foundation.** The repository contains the folder structure, the architecture and database design, and a configured FastAPI backend (typed settings, logging, error handling, PostgreSQL + Alembic, liveness and readiness checks, core database schema, document upload API, PDF text extraction engine, OCR engine, spreadsheet engine, unified processing pipeline, 647 passing tests). LLM invoice extraction, validation, comparison, search and the dashboard are **not implemented yet**.
+This repository was built with AI coding assistants (Codex, then Cursor). The assistants wrote code from the phase specifications. Test counts and evaluation scores in this README are copied from recorded local runs, not estimated.
 
----
+## Technology
 
-## Features (planned)
+| Layer | Choice |
+|---|---|
+| API | Python 3.12, FastAPI, Pydantic |
+| Jobs | Celery, Redis |
+| Database | PostgreSQL 16, SQLAlchemy 2, Alembic, pgvector |
+| Documents | PyMuPDF, Tesseract, Pillow, pandas, OpenPyXL, xlrd |
+| AI | OpenAI-compatible HTTP API for invoice JSON and embeddings. Optional. |
+| UI | Next.js App Router, TypeScript, Tailwind CSS |
+| Tests | pytest, Vitest, Testing Library |
 
-- **Multi-format ingestion:** PDF, JPG, PNG, TIFF, XLSX, XLS, CSV
-- **Text extraction:** native PDF text through PyMuPDF, with a Tesseract OCR fallback for scanned pages and images
-- **AI invoice extraction:** the LLM returns structured JSON, which is validated against a schema
-- **Financial validation:** deterministic `Decimal`-based checks of line totals, subtotal, tax, and grand total
-- **Document comparison:** PDF ↔ PDF and PDF ↔ Excel, at field and line-item level
-- **Search:** keyword search (PostgreSQL full-text), semantic search (pgvector), and a hybrid of both
-- **REST API:** versioned under `/api/v1`, with OpenAPI docs
-- **Dashboard:** upload documents, track processing, review extracted data, compare, and search
-- **Asynchronous processing:** Celery workers with Redis
-
-## Tech Stack
-
-| Layer | Technology |
-|-------|------------|
-| Frontend | Next.js, TypeScript |
-| Backend API | Python, FastAPI, Pydantic |
-| Database / ORM | PostgreSQL 16, SQLAlchemy 2.x, Alembic |
-| Vector search | pgvector |
-| OCR / PDF | Tesseract, PyMuPDF |
-| Spreadsheets | Pandas, OpenPyXL |
-| AI | LLM API (provider-agnostic interface) |
-| Background jobs | Celery, Redis |
-| Testing | Pytest, Jest |
-
-## Architecture at a Glance
+## Architecture
 
 ```mermaid
 flowchart LR
-    UI[Next.js Dashboard] --> API[FastAPI]
+    UI[Next.js] --> API[FastAPI]
     API --> PG[(PostgreSQL + pgvector)]
-    API --> R[(Redis)]
-    R --> W[Celery Workers]
-    W --> OCR[PyMuPDF / Tesseract / Pandas]
-    W --> LLM[[LLM API]]
-    W --> PG
+    API --> Redis[(Redis)]
+    Redis --> Worker[Celery worker]
+    Worker --> PG
+    Worker --> Files[Document storage]
+    Worker --> LLM[LLM and embedding HTTP APIs]
 ```
 
-See [docs/architecture/architecture.md](docs/architecture/architecture.md) for the full design and [docs/database/schema.md](docs/database/schema.md) for the data model.
+Detail: [docs/architecture/system-architecture.md](docs/architecture/system-architecture.md).
 
-## Project Structure
+## Database
+
+PostgreSQL holds documents, extracted text, spreadsheet rows, invoices, validation errors, comparisons, background jobs, and `document_chunks` vectors. Diagram and tables: [docs/database/schema.md](docs/database/schema.md).
+
+## Folder structure
 
 ```
 ai-document-intelligence/
-├── backend/                     # Python / FastAPI service
-│   ├── app/
-│   │   ├── main.py              # FastAPI app factory (middleware, error handlers, routers)
-│   │   ├── api/                 # HTTP route handlers (thin; no business logic)
-│   │   ├── core/                # Settings, logging, request-ID middleware, error handling
-│   │   ├── db/                  # SQLAlchemy engine, session, base metadata
-│   │   ├── models/              # SQLAlchemy ORM models
-│   │   ├── schemas/             # Pydantic request/response and LLM output schemas
-│   │   ├── services/            # Use-case orchestration (ingestion, extraction, comparison, search)
-│   │   ├── processors/          # File readers: PyMuPDF, Tesseract OCR, Pandas/OpenPyXL
-│   │   ├── validators/          # Deterministic financial validation rules
-│   │   ├── tasks/               # Celery app + background tasks
-│   │   └── utils/               # Small shared helpers
-│   ├── migrations/              # Alembic migrations (env.py + versions/)
-│   ├── alembic.ini              # Alembic config (no credentials; reads DB_*)
-│   ├── tests/                   # Pytest suite (unit/, integration/)
-│   ├── requirements.txt         # Runtime dependencies
-│   ├── requirements-dev.txt     # Test and lint tools
-│   ├── pyproject.toml           # Pytest, Ruff and mypy configuration
-│   └── .env.example             # Backend environment template
-├── frontend/                    # Next.js + TypeScript dashboard (scaffold pending)
-│   ├── public/
-│   └── src/{app,components,hooks,lib/api,types}/
-├── docs/
-│   ├── architecture/            # System architecture and design decisions
-│   ├── database/                # Implemented schema (schema.md) + original proposal
-│   └── development-setup.md     # Local setup guide
-├── storage/                     # Local uploaded documents (contents git-ignored)
-├── scripts/                     # Developer/ops helper scripts
-├── sample_data/                 # Synthetic demo documents + expected outputs
-├── tests/                       # Cross-cutting tests: frontend (Jest), e2e, shared fixtures
-├── docker-compose.yml           # Local PostgreSQL (pgvector) + Redis
-├── .env.example                 # Compose + frontend environment template
-└── .gitignore
+├── backend/          FastAPI app, Celery tasks, Alembic migrations, pytest
+├── frontend/         Next.js dashboard
+├── docs/             Architecture, API, processing, evaluation, deployment
+├── sample_data/      Synthetic files only
+├── storage/          Uploaded files (git-ignored)
+├── docker-compose.yml
+└── .env.example      Compose passwords template, not a real secret file
 ```
 
-## Quick Start
+## Install
+
+Requirements: Python 3.12, Node.js 20+, PostgreSQL 16 with pgvector, Redis, and Tesseract (`tesseract-ocr`).
 
 ```bash
-cp .env.example .env                       # then edit the placeholder values
+cp .env.example .env
 cp backend/.env.example backend/.env
-docker compose up -d                       # PostgreSQL (pgvector) + Redis
+# Edit both files. Do not commit them.
 
-python3.12 -m venv .venv && source .venv/bin/activate
-pip install -r backend/requirements-dev.txt
-cd backend
-alembic upgrade head                       # apply database migrations
-pytest                                     # run the test suite
-uvicorn app.main:app --reload --port 8000  # http://localhost:8000/docs
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+cd frontend && npm install
 ```
 
-The full guide, including the worker, frontend, and tests, is in **[docs/development-setup.md](docs/development-setup.md)**.
+On Ubuntu, `postgresql-16-pgvector` must be installed and a superuser must run `CREATE EXTENSION vector` once in `doc_intel` and `doc_intel_test`. The application user cannot create that extension.
 
-## Documentation
+Apply migrations from `backend/` with the virtualenv active:
 
-| Document | Description |
-|----------|-------------|
-| [docs/architecture/architecture.md](docs/architecture/architecture.md) | Components, processing pipeline, design decisions, API outline |
-| [docs/database/schema.md](docs/database/schema.md) | Implemented schema: tables, relationships, cascades, indexes |
-| [docs/database/database-schema.md](docs/database/database-schema.md) | Original proposal, incl. planned comparison and embedding tables |
-| [docs/api/documents.md](docs/api/documents.md) | Upload, list and detail endpoints, limits, error codes |
-| [docs/processing/pdf-extraction.md](docs/processing/pdf-extraction.md) | PDF engine: page classification, batching, OCR hand-off, manual run |
-| [docs/processing/ocr.md](docs/processing/ocr.md) | OCR engine: quality checks, preprocessing, confidence, errors, manual run |
-| [docs/processing/spreadsheets.md](docs/processing/spreadsheets.md) | Spreadsheet engine: XLSX/XLS/CSV, normalisation rules, formula safety, storage |
-| [docs/processing/pipeline.md](docs/processing/pipeline.md) | Unified pipeline: one interface for all formats, statuses, review reasons, retries, no double processing |
-| [docs/processing/search.md](docs/processing/search.md) | Keyword, pgvector semantic and hybrid search |
-| [docs/development-setup.md](docs/development-setup.md) | Local environment setup, testing, troubleshooting |
+```bash
+alembic upgrade head
+```
 
-## Security Notes
+## Environment
 
-- Secrets are provided only through environment variables. Both `.env` files are git-ignored.
-- Uploaded documents in `storage/` are git-ignored.
-- Never put secrets in `NEXT_PUBLIC_*` variables, because those are exposed to the browser.
-- `sample_data/` must contain **synthetic** documents only. Never commit real invoices or personal data.
+Backend settings are environment variables, listed in `backend/.env.example`. Secrets (`DB_PASSWORD`, `SECRET_KEY`, `LLM_API_KEY`, `EMBEDDING_API_KEY`) belong only in `backend/.env`.
 
-## Roadmap
+The dashboard reads `NEXT_PUBLIC_API_URL` (default `http://localhost:8000/api/v1`). That value is public in the browser. Do not put keys in it.
 
-- [x] Phase 0: Project structure, architecture & schema design, `/health` endpoint
-- [x] Phase 1: Backend environment (pinned deps, typed config, logging, error handling, `/health`, tests)
-- [x] Phase 2: PostgreSQL integration (SQLAlchemy 2, pooling, sessions, Alembic, readiness check)
-- [x] Phase 3: Core schema (6 tables, cascades, indexes, migration, model tests)
-- [x] Phase 4: Document upload API (validation, dedup, storage, list/detail)
-- [x] Phase 5: PDF processing (PyMuPDF, page batches, scanned/empty/corrupted/password detection, metadata)
-- [x] Phase 6: OCR engine (Tesseract, image quality checks, preprocessing, multi-frame TIFF, scanned PDF pages)
-- [x] Phase 7: Spreadsheet engine (XLSX/XLS/CSV, multi-sheet, merged cells, dates/currency, encodings, structured rows)
-- [x] Phase 8: Unified processing pipeline (one interface, content-based routing, statuses, retries, atomic claim, normalised content API)
-- [ ] Phase 2: Ingestion + text extraction (PyMuPDF, Tesseract, Pandas)
-- [ ] Phase 3: LLM invoice extraction + financial validation
-- [ ] Phase 4: Document comparison (PDF↔PDF, PDF↔Excel)
-- [ ] Phase 5: Keyword + semantic search
-- [ ] Phase 6: Next.js dashboard
-- [ ] Phase 7: Hardening, test coverage, containerised deployment
+Invoice extraction stays off until `INVOICE_EXTRACTION_ENABLED=true` and `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_MODEL`, and `LLM_API_KEY` are set. Semantic search stays unavailable until the matching `EMBEDDING_*` variables are set. `EMBEDDING_DIMENSIONS` must stay `1024` unless the `document_chunks` column is migrated.
 
-Background processing setup: [Redis/Celery worker and recovery guide](docs/processing/background-jobs.md).
+`APP_ENV=production` refuses the default `SECRET_KEY` and refuses `CELERY_TASK_ALWAYS_EAGER=true`.
+
+## Run locally
+
+Three processes, each from a terminal at the repository root unless noted.
+
+```bash
+source .venv/bin/activate
+cd backend
+uvicorn app.main:app --reload --port 8000
+```
+
+API docs: `http://127.0.0.1:8000/docs`. Liveness: `http://127.0.0.1:8000/health`.
+
+```bash
+cd frontend
+npm run dev
+```
+
+Open `http://localhost:3000`. Use `localhost`, not `127.0.0.1`, so the browser origin matches `CORS_ALLOWED_ORIGINS`.
+
+```bash
+source .venv/bin/activate
+cd backend
+celery -A app.tasks.celery_app:celery_app worker --loglevel=INFO --queues=documents,ocr,extraction,validation,verification,maintenance
+```
+
+```bash
+celery -A app.tasks.celery_app:celery_app beat --loglevel=INFO --schedule=/tmp/doc-intel-celerybeat
+```
+
+Run one Beat process. Redis and Postgres can come from `docker compose up -d` when Docker is installed. This workspace did not have Docker available, so the Compose stack was not started here.
+
+## API
+
+Versioned routes are under `/api/v1`. Reference and sample JSON: [docs/api/api-documentation.md](docs/api/api-documentation.md). Interactive schema: `/docs`.
+
+## Tests and evaluation
+
+```bash
+cd backend && python -m pytest
+cd frontend && npm test
+cd backend && python -m tests.evaluation.measure
+```
+
+The last command rewrites `docs/evaluation/evaluation-report.md` and `docs/evaluation/results.json` from that run.
+
+Recorded local results (not a production benchmark):
+
+- Backend pytest, one full run: 876 passed, 4 failed. Those four were migration and schema checks. After the fixes, the migration file and the table-registration test passed (7 tests). The full suite was not repeated after that.
+- Frontend Vitest: 5 passed.
+- OCR, image-ops, and comparison tests after the OCR fix: 129 passed.
+- Evaluation on the synthetic labeled set: 8/8 cases passed. Field token checks 9/9. Validation confusion tp 2, tn 1, fp 0, fn 0. PDF-to-PDF and PDF-to-Excel each 7/7 labeled decisions. Image OCR on the small caption PNG passed (22 characters). Live LLM accuracy was not measured.
+
+Write-up: [docs/testing/evaluation-report.md](docs/testing/evaluation-report.md).
+
+## Limitations
+
+- No live LLM or paid embedding call is part of the test suite. Semantic tests use a local fake embedder.
+- Comparison evaluation scores labeled records, not an OCR-then-compare pipeline.
+- The Next.js UI covers dashboard, upload, list, detail, review, verification, search, and the processing monitor. It is not a finished multi-tenant product.
+- Authentication is not implemented.
+- Docker images are prepared in this repository. A full container deployment was not run here, so this README does not claim that deployment succeeded.
+- `CREATE EXTENSION vector` needs a database superuser the first time.
+
+## AI assistance
+
+Phases were implemented with AI coding agents. Prompt notes: [docs/ai/ai-prompts.md](docs/ai/ai-prompts.md). The invoice instruction sent to a configured LLM is `backend/app/prompts/invoice-v1.txt`.
+
+Deployment steps: [docs/deployment/deployment-guide.md](docs/deployment/deployment-guide.md).

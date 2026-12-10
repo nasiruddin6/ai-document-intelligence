@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from app.models.enums import PageKind
 from app.processors.ocr import (
@@ -341,6 +341,30 @@ def test_static_is_unreadable_not_empty_success(engine: TesseractEngine) -> None
     assert page.kind is PageKind.FAILED
     assert page.error_code == UnreadableImageError.code
     assert page.text == ""
+
+
+def _bitmap_caption(size: tuple[int, int] = (1240, 1754)) -> Image.Image:
+    """Default bitmap font on a page-sized canvas. Strokes are only ~11 px tall."""
+    image = Image.new("L", size, 255)
+    ImageDraw.Draw(image).text((120, 160), "INVOICE INV-IMG-1 Acme Supplies", fill=0)
+    return image
+
+
+@samples.requires_tesseract
+@pytest.mark.parametrize("fmt", ["PNG", "JPEG", "TIFF"])
+def test_small_bitmap_text_on_a_large_page_is_read(
+    engine: TesseractEngine, tmp_path: Path, fmt: str
+) -> None:
+    image = _bitmap_caption()
+    path = tmp_path / f"caption.{fmt.lower()}"
+    save = image.convert("RGB") if fmt == "JPEG" else image
+    kwargs = {"quality": 90} if fmt == "JPEG" else {}
+    save.save(path, format=fmt, **kwargs)
+    [page] = OcrProcessor(engine).iter_image(path)
+    assert page.kind is PageKind.TEXT
+    assert any(step.startswith("upscale") for step in page.preprocessing)
+    words = _words(page.text)
+    assert "INV" in page.text or "IMG" in page.text or "Acme" in words
 
 
 @samples.requires_tesseract

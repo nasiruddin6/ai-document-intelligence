@@ -1,10 +1,6 @@
-# Local development infrastructure only (PostgreSQL + pgvector, Redis).
-# The backend, worker and frontend run on the host during early development;
-# application containers will be added once those services are implemented.
-#
-# Usage:  docker compose up -d
-#
-# Reads POSTGRES_* values from the project-root .env file.
+# Local and prepared production-style stack.
+# Full container startup was not verified in the authoring environment.
+# Set POSTGRES_PASSWORD in the root .env. Do not commit that file.
 
 services:
   postgres:
@@ -40,6 +36,76 @@ services:
       timeout: 5s
       retries: 5
 
+  api:
+    build: ./backend
+    env_file:
+      - backend/.env
+    environment:
+      DB_HOST: postgres
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      STORAGE_LOCAL_PATH: /data/storage
+    volumes:
+      - storage_data:/data/storage
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build: ./backend
+    command: celery -A app.tasks.celery_app:celery_app worker --loglevel=INFO --queues=documents,ocr,extraction,validation,verification,maintenance
+    env_file:
+      - backend/.env
+    environment:
+      DB_HOST: postgres
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      STORAGE_LOCAL_PATH: /data/storage
+    volumes:
+      - storage_data:/data/storage
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "celery", "-A", "app.tasks.celery_app:celery_app", "inspect", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  beat:
+    build: ./backend
+    command: celery -A app.tasks.celery_app:celery_app beat --loglevel=INFO --schedule=/tmp/doc-intel-celerybeat
+    env_file:
+      - backend/.env
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000/api/v1}
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   redis_data:
+  storage_data:

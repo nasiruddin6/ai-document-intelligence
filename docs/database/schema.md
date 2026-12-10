@@ -1,7 +1,7 @@
 # Database Schema
 
 > **Status:** Implemented. Models are in `backend/app/models/`. Migration `ee91c3292a05` creates the tables and builds on the baseline `482723fcc0a1` (`pg_trgm`). Migration `398b71fb0dd7` adds the PDF-extraction fields (`documents.page_count`, `documents.file_metadata`, `extracted_texts.page_kind`). Migration `02d92312381a` adds the `spreadsheet_rows` table (structured spreadsheet data). Migration `7dfcf9efb0f2` adds the pipeline statuses (`extracted`, `review_required`), the `pipeline` history operation and the attempt / last-error columns on `documents`.
-> Cross-document comparison snapshots are described in [cross-document verification](../processing/cross-document-verification.md). Search chunks and pgvector setup are described in [search](../processing/search.md).
+> Also stored: `comparisons`, `background_jobs`, and `document_chunks` (`vector(1024)`, HNSW). Search setup is in [search](../processing/search.md). Comparison snapshots are in [cross-document verification](../processing/cross-document-verification.md).
 
 **Engine:** PostgreSQL 16 · **ORM:** SQLAlchemy 2.x (typed `Mapped[...]` models) · **Migrations:** Alembic
 
@@ -16,6 +16,9 @@ erDiagram
     invoices  ||--o{ invoice_line_items : "has lines"
     invoices  ||--o{ validation_errors  : "has problems"
     invoice_line_items |o--o{ validation_errors : "line-level problems"
+    documents ||--o{ document_chunks    : "search vectors"
+    documents ||--o{ background_jobs    : "durable tasks"
+    documents ||--o{ comparisons        : "source or compared"
 
     documents {
         uuid id PK

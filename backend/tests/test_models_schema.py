@@ -22,6 +22,7 @@ def _all_columns() -> list[tuple[Table, str]]:
 def test_all_expected_tables_are_registered() -> None:
     assert set(TABLES) == {
         "documents",
+        "document_chunks",
         "comparisons",
         "background_jobs",
         "extracted_texts",
