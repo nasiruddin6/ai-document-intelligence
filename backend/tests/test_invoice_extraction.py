@@ -114,6 +114,45 @@ def test_exhausted_and_permanent(settings, content):
         assert provider.complete.call_count == count
 
 
+@pytest.mark.parametrize(
+    "page_text",
+    [
+        "Total 22.00 USD",
+        "Total\n22.00\nUSD",
+        "Total   22.00   USD",
+        "Total\t22.00\tUSD",
+    ],
+)
+def test_evidence_matches_when_only_whitespace_differs(settings, payload, page_text):
+    content = DocumentContent(
+        uuid.uuid4(),
+        "pdf",
+        ProcessingStatus.EXTRACTED,
+        1,
+        [ContentSegment({"page": 2}, "native_text", "text", page_text)],
+    )
+    result, _ = InvoiceExtractor(
+        settings, Mock(complete=Mock(return_value=json.dumps(payload)))
+    ).extract(content)
+    assert result.evidence["total"].source_text == "Total 22.00 USD"
+    assert result.review_required is False
+
+
+def test_evidence_absent_from_source_is_rejected(settings, payload):
+    content = DocumentContent(
+        uuid.uuid4(),
+        "pdf",
+        ProcessingStatus.EXTRACTED,
+        1,
+        [ContentSegment({"page": 2}, "native_text", "text", "Subtotal 20.00 USD only")],
+    )
+    result, _ = InvoiceExtractor(
+        settings, Mock(complete=Mock(return_value=json.dumps(payload)))
+    ).extract(content)
+    assert "total" not in result.evidence
+    assert result.review_required is True
+
+
 def test_bad_evidence(settings, content, payload):
     payload["evidence"]["total"]["source_page"] = 9
     result, _ = InvoiceExtractor(

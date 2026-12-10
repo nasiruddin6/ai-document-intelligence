@@ -26,6 +26,11 @@ from app.services.llm.provider import CompatibleProvider, ExtractionError, LLMPr
 from app.services.pipeline.content import DocumentContent, load_content
 
 
+def normalize_whitespace(text: str) -> str:
+    """Collapse spaces, tabs, and newlines so a quote can match PDF text."""
+    return " ".join(text.split())
+
+
 class InvoiceExtractor:
     def __init__(
         self,
@@ -89,11 +94,12 @@ class InvoiceExtractor:
                         and s.source.get("sheet_index") == evidence.sheet_index
                     )
                 ]
+                quoted = normalize_whitespace(evidence.source_text or "")
                 if (
                     name not in type(model).model_fields
                     or name == "evidence"
-                    or not evidence.source_text
-                    or not any(evidence.source_text in s.text for s in matches)
+                    or not quoted
+                    or not any(quoted in normalize_whitespace(s.text) for s in matches)
                 ):
                     del model.evidence[name]
                     uncertain = True
