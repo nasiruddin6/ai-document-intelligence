@@ -13,7 +13,7 @@ export default function DocumentsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const params = new URLSearchParams({ page: "1", page_size: "50", sort: "newest" });
+    const params = new URLSearchParams({ page: "1", page_size: "50", sort: "-uploaded_at" });
     if (q) params.set("q", q);
     if (status) params.set("status", status);
     if (fileType) params.set("file_type", fileType);
@@ -23,7 +23,10 @@ export default function DocumentsPage() {
           setItems(page.items);
           setError(null);
         })
-        .catch((reason: Error) => setError(reason.message));
+        .catch((reason: Error) => {
+          setItems([]);
+          setError(reason.message);
+        });
     }, 250);
     return () => window.clearTimeout(handle);
   }, [q, status, fileType]);
