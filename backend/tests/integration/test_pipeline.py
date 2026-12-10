@@ -328,24 +328,29 @@ def test_pdf_with_text_but_failed_ocr_requires_review(
 def test_scanned_page_without_text_requires_review(
     session: Session, add: Callable[..., Document], make_pipeline: Callable[..., DocumentPipeline]
 ) -> None:
-    # Page 2 is a scan with almost nothing on it: OCR finds no text there.
+    # The scan is a real caption, so it is no longer treated as a blank page.
+    # An engine that recognises nothing still sends the mixed PDF to review.
     document = add("mixed.pdf", pdf_samples.mixed_pdf, FileType.PDF)
+    silent = Recognition(text="", confidence=None, word_count=0)
 
-    outcome = make_pipeline().process(document.id)
+    outcome = make_pipeline(FakeEngine(silent)).process(document.id)
 
     assert outcome.outcome is Outcome.REVIEW_REQUIRED
-    assert outcome.review_reasons == ["OCR failed (no_text_found); scanned page(s) 2 have no text"]
+    assert outcome.review_reasons == [
+        "OCR failed (unreadable_image); scanned page(s) 2 have no text"
+    ]
 
 
 def test_scanned_pdf_with_no_readable_page_fails(
     session: Session, add: Callable[..., Document], make_pipeline: Callable[..., DocumentPipeline]
 ) -> None:
     document = add("blank-scan.pdf", pdf_samples.scanned_pdf, FileType.PDF)
+    silent = Recognition(text="", confidence=None, word_count=0)
 
-    outcome = make_pipeline().process(document.id)
+    outcome = make_pipeline(FakeEngine(silent)).process(document.id)
 
     assert outcome.outcome is Outcome.FAILED
-    assert outcome.error_code == "no_text_found"
+    assert outcome.error_code == "unreadable_image"
     assert outcome.will_retry is False
     assert reload(session, document).processing_status is ProcessingStatus.FAILED
 

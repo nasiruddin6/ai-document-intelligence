@@ -128,6 +128,19 @@ def test_no_text_lines_means_no_rotation() -> None:
     assert ops.estimate_skew(samples.blank()) == 0.0
 
 
+def test_a_single_caption_is_not_rotated() -> None:
+    # One short line has no inter-line gaps. The angle search used to
+    # invent about 12 degrees of skew and then shrink the enlarged text.
+    from PIL import Image, ImageDraw
+
+    image = Image.new("L", (900, 200), 255)
+    ImageDraw.Draw(image).text((20, 80), "INVOICE INV-IMG-1 Acme Supplies", fill=0)
+    assert ops.estimate_skew(image) == 0.0
+    result = ops.preprocess(image, ops.assess_quality(image))
+    assert not any(step.startswith("deskew") for step in result.steps)
+    assert result.scale >= 3
+
+
 # --------------------------------------------------------------- preprocessing
 def test_pipeline_steps_for_a_clean_page(invoice: Image.Image) -> None:
     result = ops.preprocess(invoice, ops.assess_quality(invoice))

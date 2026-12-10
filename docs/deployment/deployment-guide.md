@@ -1,6 +1,6 @@
 # Deployment guide
 
-This prepares a production layout. **A full Docker deployment was not executed in the environment used to write this guide** (the `docker` command was not available). Do not treat the files as a verified production rollout.
+This prepares a production layout. Rechecked 2026-12-11: `docker` and `podman` are not installed, and sudo needs a password, so the Compose stack was not built or started. The host PostgreSQL database was not dropped or replaced. Do not treat these files as a verified production rollout.
 
 ## Configuration
 

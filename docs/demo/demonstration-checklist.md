@@ -11,7 +11,7 @@ Local verification on 2026-12-11. There is no public deployed URL. API was `http
 | Celery worker | Pass | Worker became ready on queues documents, ocr, extraction, validation, verification, maintenance. Upload jobs moved out of `queued`. |
 | Document upload | Pass | PDF, PNG, XLSX, and CSV returned created document ids. |
 | PDF processing | Pass | Native text stored exactly: `DEMO INVOICE INV-DEMO-1 Acme Supplies total 115.00`. Status `extracted`. |
-| Image OCR | Partial | Pipeline ran (`method: ocr`, status `review_required`). Live Pillow caption was read as `Voice NMG. Tacme Supplies` at confidence 25.73, not the source string. Do not present this sample as accurate OCR. |
+| Image OCR | Pass after fix | First live caption was `Voice NMG. Tacme Supplies` at 25.73%. Cause: deskew treated one text line as tilted (~12°) and then shrank the enlarged glyphs. A single text band is no longer rotated. Live re-upload of the same caption returned `INVOICE INV-IMG-1 Acme Supplies` at confidence 93.25, status `extracted`. Library checks on clean, 6° skew, noise, fade, half-size blur, and a 110 dpi page all kept the labeled tokens (confidence 87–95). Table rows can still misread a word (`Office` as `Ottice`). |
 | Excel | Pass | Sheet `Lines` stored `Bolts \| 2 \| 20`. |
 | CSV | Pass | Row `Washers \| 4 \| 8` stored. |
 | AI extraction | Not live | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, and `LLM_API_KEY` are empty. `INVOICE_EXTRACTION_ENABLED` is off. New PDF has zero invoices. Pytest with a fake provider is in the 156 passing tests below. |
@@ -26,8 +26,8 @@ Local verification on 2026-12-11. There is no public deployed URL. API was `http
 | API connectivity | Pass | Dashboard on `http://localhost:3000` showed live totals. |
 | Frontend connectivity | Pass | Same page. Use `localhost`, not `127.0.0.1`, or the browser origin misses CORS. |
 | Error handling | Pass on the dev server | Missing id: 404 `not_found`. Bad `sort`: 422 `validation_error`. Semantic search: 503 JSON error. `APP_ENV` is `development`. A production process was not started. |
-| Docker deployment | Not run | `docker` is not installed here. |
+| Docker deployment | Not run | `docker` and `podman` are absent. Installing them needs a sudo password, which was not available. Compose was not started, so the existing PostgreSQL data was left untouched. |
 
-Pytest this session: `test_financial_validation.py`, `test_comparison.py`, `test_invoice_extraction.py` (integration), `test_comparison.py` (integration) — 156 passed. That does not replace a live LLM call.
+Automated tests this work: full `pytest` 883 passed, then 2 failed because a bitmap scan caption is no longer treated as blank. Those two pipeline tests were updated and re-run: 2 passed. OCR image-ops and processor: 86 passed. Financial validation, comparison, and fake-provider extraction: 156 passed. Passing tests are not a live LLM or embedding call.
 
 Dashboard label "Successfully processed" counts status `completed` only. Extracted files stay at 0 in that card.

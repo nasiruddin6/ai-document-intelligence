@@ -27,6 +27,20 @@ Copied from the report file produced by the script after the OCR fix:
 - After the OCR change: `test_ocr_processor.py`, `test_ocr_image_ops.py`, and `test_comparison.py` — 129 passed.
 - Frontend `npm test`: 5 passed.
 
+## Follow-up OCR measurements (2026-12-11)
+
+These are direct `OcrProcessor` runs, not the evaluation script. A one-line bitmap caption used to be deskewed by about 12 degrees and read as `Voice NMG. Tacme Supplies` (confidence 25.73). After skipping deskew when the page has only one text band:
+
+- clean 200 dpi invoice: 5/5 tokens, confidence 90.85
+- 6° skew: 5/5, 94.21
+- light noise: 5/5, 87.36 (some table words still wrong)
+- faded: 5/5, 93.94
+- half-size blur: 5/5, 94.97
+- bitmap banner: `INVOICE INV-IMG-1 Acme Supplies`, 93.39
+- A4 at 110 dpi: 4/4 tokens, 94.24
+
+The same banner uploaded through the live API after the worker restart was status `extracted`, confidence 93.25, text exact. The first upload of that file is still the old bad OCR; reprocess was blocked as a duplicate (HTTP 409) until a new file hash was sent.
+
 ## Limits
 
 The set is small and synthetic. Comparison scores are on records, not on a file that was OCR'd and then compared. Semantic search quality is not part of this script.

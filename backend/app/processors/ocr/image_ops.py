@@ -176,6 +176,17 @@ def _noise(binary: np.ndarray) -> float | None:
     return float(isolated.sum() / count)
 
 
+def _text_band_count(ink: np.ndarray) -> int:
+    """How many separated horizontal text bands the ink mask contains."""
+    if ink.ndim != 2 or ink.size == 0:
+        return 0
+    rows = ink.sum(axis=1) > max(2, int(ink.shape[1] * 0.002))
+    padded = np.concatenate(([False], rows, [False]))
+    changes = np.flatnonzero(padded[1:] != padded[:-1])
+    heights = changes[1::2] - changes[::2]
+    return int((heights >= 3).sum())
+
+
 def estimate_text_height(gray: Image.Image) -> float | None:
     """Median height (px) of text lines, from the horizontal ink profile.
 
@@ -281,6 +292,10 @@ def estimate_skew(gray: Image.Image, max_angle: float = MAX_DESKEW_DEGREES) -> f
     ink_mask = small <= otsu_threshold(small)
     ratio = float(ink_mask.mean())
     if ratio < 0.002 or ratio > 0.35:  # documents are mostly paper
+        return 0.0
+    # One text band has no gap pattern, so the angle search invents a tilt
+    # (a short caption was rotated about 12 degrees and then shrunk).
+    if _text_band_count(ink_mask) < 2:
         return 0.0
     ink = Image.fromarray(ink_mask.astype(np.uint8) * 255, mode="L")
     coarse = max(np.arange(-max_angle, max_angle + 0.5, 1.0), key=lambda a: _profile_score(ink, a))

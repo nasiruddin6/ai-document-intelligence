@@ -289,6 +289,16 @@ def test_sample_invoice_is_read(
 
 
 @samples.requires_tesseract
+def test_single_line_bitmap_caption_keeps_the_words(engine: TesseractEngine) -> None:
+    image = Image.new("RGB", (900, 200), "white")
+    ImageDraw.Draw(image).text((20, 80), "INVOICE INV-IMG-1 Acme Supplies", fill="black")
+    page = OcrProcessor(engine).ocr_image(image)
+    found = _words(page.text)
+    assert {"INVOICE", "Acme", "Supplies"} <= found, page.text
+    assert page.confidence is not None and page.confidence >= 50
+
+
+@samples.requires_tesseract
 def test_line_structure_is_kept(engine: TesseractEngine, invoice: Image.Image) -> None:
     page = OcrProcessor(engine).ocr_image(invoice)
     lines = page.text.splitlines()
