@@ -31,6 +31,34 @@ def normalize_whitespace(text: str) -> str:
     return " ".join(text.split())
 
 
+def _numeric_token(token: str) -> bool:
+    stripped = token.replace(",", "").replace("%", "")
+    if stripped.count(".") > 1:
+        return False
+    return stripped.replace(".", "", 1).isdigit()
+
+
+def evidence_quote_in_text(quote: str, page: str) -> bool:
+    """True when quote tokens occur in order on the page.
+
+    A quote that is only a number is rejected. Extra tokens may sit between
+    quote tokens, which covers a line description split by a quantity or price.
+    Reordered words do not match.
+    """
+    wanted = [token for token in normalize_whitespace(quote).split(" ") if token]
+    if not wanted or (len(wanted) == 1 and _numeric_token(wanted[0])):
+        return False
+    haystack = normalize_whitespace(page).split(" ")
+    index = 0
+    for token in wanted:
+        while index < len(haystack) and haystack[index] != token:
+            index += 1
+        if index == len(haystack):
+            return False
+        index += 1
+    return True
+
+
 class InvoiceExtractor:
     def __init__(
         self,
@@ -94,12 +122,12 @@ class InvoiceExtractor:
                         and s.source.get("sheet_index") == evidence.sheet_index
                     )
                 ]
-                quoted = normalize_whitespace(evidence.source_text or "")
                 if (
                     name not in type(model).model_fields
                     or name == "evidence"
-                    or not quoted
-                    or not any(quoted in normalize_whitespace(s.text) for s in matches)
+                    or not any(
+                        evidence_quote_in_text(evidence.source_text or "", s.text) for s in matches
+                    )
                 ):
                     del model.evidence[name]
                     uncertain = True

@@ -95,7 +95,7 @@ def test_request_uses_header_and_structured_output(settings):
     ("status", "body", "code", "retryable"),
     [
         (429, "rate limit exceeded", "llm_rate_limit", True),
-        (429, "Quota exceeded for this project", "llm_quota_exceeded", False),
+        (429, "Quota exceeded for this project", "llm_rate_limit", True),
         (500, "unavailable", "llm_api_failure", True),
         (401, "bad key", "llm_request_rejected", False),
     ],
@@ -103,6 +103,65 @@ def test_request_uses_header_and_structured_output(settings):
 def test_http_errors_are_distinct(settings, status, body, code, retryable):
     settings = _settings(settings)
     provider = _provider(settings, lambda request: httpx.Response(status, text=body))
+    with pytest.raises(ExtractionError) as caught:
+        provider.complete("prompt", "text", {})
+    assert caught.value.code == code
+    assert caught.value.retryable is retryable
+    assert "test-only" not in str(caught.value)
+
+
+def _gemini_error(details):
+    return json.dumps({"error": {"code": 429, "message": "exhausted", "status": "RESOURCE_EXHAUSTED", "details": details}})
+
+
+@pytest.mark.parametrize(
+    ("body", "code", "retryable"),
+    [
+        (
+            _gemini_error(
+                [
+                    {
+                        "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                        "violations": [{"quotaId": "GenerateContentRequestsPerDay"}],
+                    }
+                ]
+            ),
+            "llm_quota_exceeded",
+            False,
+        ),
+        (
+            _gemini_error(
+                [
+                    {
+                        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                        "reason": "RESOURCE_PROJECT_QUOTA_EXCEEDED",
+                    }
+                ]
+            ),
+            "llm_quota_exceeded",
+            False,
+        ),
+        (
+            _gemini_error(
+                [
+                    {
+                        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                        "reason": "RATE_LIMIT_EXCEEDED",
+                    },
+                    {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "10s"},
+                ]
+            ),
+            "llm_rate_limit",
+            True,
+        ),
+        ("not-json", "llm_rate_limit", True),
+        ("", "llm_rate_limit", True),
+        ("{", "llm_rate_limit", True),
+    ],
+)
+def test_gemini_429_uses_structured_error(settings, body, code, retryable):
+    settings = _settings(settings)
+    provider = _provider(settings, lambda request: httpx.Response(429, text=body))
     with pytest.raises(ExtractionError) as caught:
         provider.complete("prompt", "text", {})
     assert caught.value.code == code
@@ -209,3 +268,60 @@ def test_evidence_list_and_currency_validate_on_the_existing_schema():
     assert parsed.line_items[0].unit_price is None
     assert parsed.line_items[0].evidence["line_total"].source_text == "100"
     assert parsed.review_required is True
+
+
+def test_invalid_optional_fields_become_null_and_need_review(settings):
+    settings = _settings(settings)
+    payload = {
+        "supplier_name": "Acme Supplies",
+        "invoice_number": "INV-1",
+        "invoice_date": "30/11/2026",
+        "customer_name": "Northwind",
+        "subtotal": "100.00",
+        "tax": "no-tax",
+        "total": "115.00",
+        "currency": "US",
+        "confidence_score": 1.5,
+        "review_required": False,
+        "line_items": [
+            {
+                "description": "Bolts",
+                "quantity": "2",
+                "unit_price": "50.00",
+                "tax": "0",
+                "line_total": "lots",
+            }
+        ],
+    }
+    provider = _provider(
+        settings,
+        lambda request: httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {"finishReason": "STOP", "content": {"parts": [{"text": json.dumps(payload)}]}}
+                ]
+            },
+        ),
+    )
+    content = DocumentContent(
+        uuid.uuid4(),
+        "pdf",
+        ProcessingStatus.EXTRACTED,
+        1,
+        [ContentSegment({"page": 1}, "native_text", "text", "Acme Supplies INV-1")],
+    )
+    result, _ = InvoiceExtractor(settings, provider).extract(content)
+    assert result.supplier_name == "Acme Supplies"
+    assert result.invoice_number == "INV-1"
+    assert result.customer_name == "Northwind"
+    assert result.subtotal == 100
+    assert result.total == 115
+    assert result.invoice_date is None
+    assert result.confidence_score is None
+    assert result.currency is None
+    assert result.tax is None
+    assert result.line_items[0].description == "Bolts"
+    assert result.line_items[0].quantity == 2
+    assert result.line_items[0].line_total is None
+    assert result.review_required is True

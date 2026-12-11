@@ -1,6 +1,9 @@
 """Provider-neutral contract and configurable OpenAI-compatible HTTP adapter."""
 
 import json
+import re
+from datetime import date
+from decimal import Decimal, InvalidOperation
 from typing import Any, Protocol
 
 import httpx
@@ -133,7 +136,101 @@ def adapt_gemini_invoice_json(raw: str) -> str:
     currency = payload.get("currency")
     if isinstance(currency, str) and len(currency) == 3 and currency.isalpha():
         payload["currency"] = currency.upper()
+    _null_invalid_optional_fields(payload)
     return json.dumps(payload)
+
+
+def _null_invalid_optional_fields(payload: dict[str, Any]) -> None:
+    """Drop one bad optional value instead of failing the whole invoice.
+
+    Invalid values become null. They are not rewritten into a guessed date,
+    amount, or currency. Missing values still reach the existing review rules.
+    """
+    if "invoice_date" in payload and not _valid_iso_date(payload.get("invoice_date")):
+        payload["invoice_date"] = None
+    if "confidence_score" in payload and not _valid_confidence(payload.get("confidence_score")):
+        payload["confidence_score"] = None
+    if "currency" in payload and not _valid_currency(payload.get("currency")):
+        payload["currency"] = None
+    for name in ("subtotal", "tax", "total"):
+        if name in payload and not _valid_decimal(payload.get(name), places=4):
+            payload[name] = None
+    _null_invalid_evidence(payload.get("evidence"))
+    items = payload.get("line_items")
+    if not isinstance(items, list):
+        return
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        for name in ("quantity", "unit_price"):
+            if name in item and not _valid_decimal(item.get(name), places=4):
+                item[name] = None
+        for name in ("tax", "line_total"):
+            if name in item and not _valid_decimal(item.get(name), places=4):
+                item[name] = None
+        _null_invalid_evidence(item.get("evidence"))
+
+
+def _null_invalid_evidence(evidence: Any) -> None:
+    if not isinstance(evidence, dict):
+        return
+    for entry in evidence.values():
+        if not isinstance(entry, dict):
+            continue
+        if "confidence_score" in entry and not _valid_confidence(entry.get("confidence_score")):
+            entry["confidence_score"] = None
+        page = entry.get("source_page")
+        if page is not None and (not isinstance(page, int) or page < 1):
+            entry["source_page"] = None
+        sheet = entry.get("sheet_index")
+        if sheet is not None and (not isinstance(sheet, int) or sheet < 1):
+            entry["sheet_index"] = None
+
+
+def _valid_iso_date(value: Any) -> bool:
+    if value is None:
+        return True
+    if not isinstance(value, str):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _valid_confidence(value: Any) -> bool:
+    if value is None:
+        return True
+    number = _decimal(value)
+    if number is None or not number.is_finite():
+        return False
+    return Decimal(0) <= number <= Decimal(1)
+
+
+def _valid_currency(value: Any) -> bool:
+    if value is None:
+        return True
+    return isinstance(value, str) and re.fullmatch(r"[A-Z]{3}", value) is not None
+
+
+def _valid_decimal(value: Any, *, places: int) -> bool:
+    if value is None:
+        return True
+    number = _decimal(value)
+    if number is None or not number.is_finite():
+        return False
+    exponent = number.as_tuple().exponent
+    return isinstance(exponent, int) and exponent >= -places
+
+
+def _decimal(value: Any) -> Decimal | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str, Decimal)):
+        return None
+    try:
+        return Decimal(str(value))
+    except InvalidOperation:
+        return None
 
 
 def _adapt_evidence(payload: dict[str, Any]) -> None:
@@ -154,6 +251,36 @@ def _adapt_evidence(payload: dict[str, Any]) -> None:
             "confidence_score": entry.get("confidence_score"),
         }
     payload["evidence"] = mapped
+
+
+def _gemini_quota_exhausted(body: str) -> bool:
+    """True only when Gemini's structured error says the quota is spent.
+
+    A 429 whose body merely contains the word "quota", or which cannot be
+    parsed, stays a temporary rate limit.
+    """
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError:
+        return False
+    error = payload.get("error") if isinstance(payload, dict) else None
+    if not isinstance(error, dict):
+        return False
+    details = error.get("details")
+    if not isinstance(details, list):
+        return False
+    for item in details:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("@type") or "")
+        if kind.endswith("QuotaFailure"):
+            return True
+        reason = str(item.get("reason") or "")
+        if reason in {"QUOTA_EXCEEDED", "RESOURCE_EXHAUSTED_QUOTA"} or reason.endswith(
+            "_QUOTA_EXCEEDED"
+        ):
+            return True
+    return False
 
 
 def build_provider(settings: Settings) -> LLMProvider:
@@ -196,8 +323,7 @@ class GeminiProvider:
         except httpx.RequestError:
             raise ExtractionError("llm_api_failure", retryable=True) from None
         if response.status_code >= 400:
-            body = response.text.lower()
-            if response.status_code == 429 and "quota" in body:
+            if response.status_code == 429 and _gemini_quota_exhausted(response.text):
                 raise ExtractionError("llm_quota_exceeded", retryable=False)
             raise ExtractionError(
                 (

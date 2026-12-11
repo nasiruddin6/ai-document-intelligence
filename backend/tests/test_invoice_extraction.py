@@ -138,6 +138,65 @@ def test_evidence_matches_when_only_whitespace_differs(settings, payload, page_t
     assert result.review_required is False
 
 
+def test_short_numeric_evidence_is_rejected_even_when_repeated(settings, payload):
+    payload["evidence"] = {"total": dict(source_page=2, source_text="250.00")}
+    content = DocumentContent(
+        uuid.uuid4(),
+        "pdf",
+        ProcessingStatus.EXTRACTED,
+        1,
+        [ContentSegment({"page": 2}, "native_text", "text", "Qty 250.00\nAmount 250.00 AED")],
+    )
+    result, _ = InvoiceExtractor(
+        settings, Mock(complete=Mock(return_value=json.dumps(payload)))
+    ).extract(content)
+    assert "total" not in result.evidence
+    assert result.review_required is True
+
+
+def test_line_description_interrupted_by_quantity_and_price(settings, payload):
+    description = "P-00751 HDC / CPT.25-1029 / QT/CPT/26/10/0400"
+    payload["line_items"][0]["description"] = description
+    payload["line_items"][0]["evidence"] = {
+        "description": dict(source_page=2, source_text=description)
+    }
+    content = DocumentContent(
+        uuid.uuid4(),
+        "pdf",
+        ProcessingStatus.EXTRACTED,
+        1,
+        [
+            ContentSegment(
+                {"page": 2},
+                "native_text",
+                "text",
+                "Total 22.00 USD\nP-00751 HDC / CPT.25-1029 /\n1.0  250.00\nQT/CPT/26/10/0400",
+            )
+        ],
+    )
+    result, _ = InvoiceExtractor(
+        settings, Mock(complete=Mock(return_value=json.dumps(payload)))
+    ).extract(content)
+    assert result.line_items[0].evidence["description"].source_text == description
+    assert result.review_required is False
+
+
+def test_reordered_evidence_words_are_rejected(settings, payload):
+    payload["evidence"] = {"supplier_name": dict(source_page=2, source_text="Acme Supplies")}
+    content = DocumentContent(
+        uuid.uuid4(),
+        "pdf",
+        ProcessingStatus.EXTRACTED,
+        1,
+        [ContentSegment({"page": 2}, "native_text", "text", "Supplies from Acme")],
+    )
+    result, _ = InvoiceExtractor(
+        settings, Mock(complete=Mock(return_value=json.dumps(payload)))
+    ).extract(content)
+    assert "supplier_name" not in result.evidence
+    assert result.review_required is True
+
+
 def test_evidence_absent_from_source_is_rejected(settings, payload):
     content = DocumentContent(
         uuid.uuid4(),
